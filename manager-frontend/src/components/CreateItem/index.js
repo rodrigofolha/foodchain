@@ -6,7 +6,7 @@ import { ErrorText, HintText, AlignBtn, SubmitBtn } from '../../global-styles';
 import { NewItems } from './styles';
 
 import api from '../../services/api';
-import { WHOLE_PRICE_HINT, NOT_WHOLE_PRICE_NOTICE, isWholePrice } from '../../utils/priceHint';
+import { GRID_PRICE_HINT, NOT_GRID_PRICE_NOTICE, isGridPrice } from '../../utils/priceHint';
 
 const validationNewItem = Yup.object().shape({
   item_title: Yup.string().required("Item name is required"),
@@ -83,12 +83,12 @@ export default function CreateItem() {
       <input 
         name="item_price"
         type="text"
-        placeholder="ex: 8"
+        placeholder="ex: 10"
         value={values.item_price}
         onChange={handleChange}
       />
-      <HintText>{WHOLE_PRICE_HINT}</HintText>
-      {!isWholePrice(values.item_price) && <HintText>{NOT_WHOLE_PRICE_NOTICE}</HintText>}
+      <HintText>{GRID_PRICE_HINT}</HintText>
+      {!isGridPrice(values.item_price) && <HintText>{NOT_GRID_PRICE_NOTICE}</HintText>}
       {errors.item_price && touched.item_price && <ErrorText>{errors.item_price}</ErrorText>}
 
       <label className="file-input" id="display-name">

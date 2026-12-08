@@ -1,3 +1,4 @@
+/* global BigInt */
 import React from 'react';
 import { render, screen, fireEvent, wait } from '@testing-library/react';
 import Web3 from 'web3';
@@ -7,6 +8,9 @@ import { currentPickupKey } from '../../utils/pickupKeyDisplay';
 import { ORDER_ACTORS_TOPIC } from '../../utils/orderRatings';
 import { REPUTATION_ADDRESS, CHAIN_ABI } from '../../services/config';
 import { deploymentKey } from '../../utils/deploymentStorage';
+import {
+  MENU, fixedOrder, sentOrder, resetSentOrder, isCreationLookup, creationLog, makeOrderTransaction, heldByOrder, abi, utils,
+} from './orderTotalFixture';
 
 // The camera is not used here: the confirmation is pasted.
 jest.mock('html5-qrcode', () => ({
@@ -29,17 +33,27 @@ let ratings;
 let actorLogs;
 let logFilters;
 const NOTHING = { outcome: '0', byClient: '0', byEstablishment: '0' };
+// (2026-11-26) The log of Order.initialize and its makeOrder transaction answer the check of the
+// order's total (orderTotalFixture.js); that lookup is not counted in logFilters.
 const cardWeb3 = {
+  utils: utils,
   eth: {
+    abi: abi,
     accounts: web3.eth.accounts,
     Contract: function () {
       this.methods = {
         workers: (address) => ({ call: () => (records[address.toLowerCase()] ? Promise.resolve(records[address.toLowerCase()]) : new Promise(() => {})) }),
         orderRatings: (order, address) => ({ call: () => Promise.resolve(ratings[address.toLowerCase()] || NOTHING) }),
         reputationContract: () => ({ call: () => Promise.resolve(REPUTATION_ADDRESS) }),
+        getPayment: () => ({ call: () => Promise.resolve(heldByOrder()) }),
       };
     },
-    getPastLogs: (filter) => { logFilters.push(filter); return Promise.resolve(actorLogs); },
+    getPastLogs: (filter) => {
+      if (isCreationLookup(filter)) return Promise.resolve([creationLog(filter.address)]);
+      logFilters.push(filter);
+      return Promise.resolve(actorLogs);
+    },
+    getTransaction: (hash) => Promise.resolve(makeOrderTransaction(hash)),
     getBlock: () => Promise.resolve({ timestamp: latestBlockTime }),
   },
 };
@@ -123,15 +137,17 @@ const chain = {
 };
 
 // The items are given in clear (as for an order that is not encrypted), so no
-// wallet decryption is involved.
-function orderBlock(status, { id = '7', committed = worker.address, legacy = false } = {}) {
-  const order = legacy ? JSON.stringify(ITEMS) : JSON.stringify({ items: ITEMS, k: K });
+// wallet decryption is involved. (Changed 2026-11-26: an order is the fixed-width text of
+// utils/sealedText.js with its item lines and the pickup secret; `json` gives the earlier
+// { items, k }, `legacy` the item array alone.)
+function orderBlock(status, { id = '7', committed = worker.address, legacy = false, json = false } = {}) {
+  const order = legacy ? JSON.stringify(ITEMS) : json ? JSON.stringify({ items: ITEMS, k: K }) : fixedOrder(K);
   return [id, order, '1000000000000000', status, ESTABLISHMENT, '0', '1760000000', '1760000100', committed, '0', '0'];
 }
 
-function card(block) {
+function card(block, menu = MENU) {
   shown = block;
-  return <OrderCard web3={cardWeb3} logWeb3={cardWeb3} chain={chain} orderBlock={block} total={0} />;
+  return <OrderCard web3={cardWeb3} logWeb3={cardWeb3} chain={chain} orderBlock={block} total={0} menu={menu} />;
 }
 
 const keyField = () => screen.queryByLabelText('Pickup key');
@@ -139,6 +155,7 @@ const paste = (text) => fireEvent.change(screen.getByPlaceholderText("Worker's p
 
 beforeEach(() => {
   localStorage.clear();
+  resetSentOrder();
   sent = [];
   calls = [];
   estimated = [];
@@ -703,6 +720,178 @@ describe('accepting an order', () => {
   });
 });
 
+// Added 2026-11-26: the total sent is checked against the establishment's own prices, on the
+// public grid, and the worker minimums are presets common to every establishment
+describe('accepting an order: the total on the grid', () => {
+  const ensureCrypto = () => {
+    if (!window.crypto) window.crypto = {};
+    if (!window.crypto.getRandomValues) window.crypto.getRandomValues = (bytes) => require('crypto').randomFillSync(bytes);
+  };
+  const usd = (cents) => (BigInt(cents) * 10n ** 13n).toString();
+
+  async function accept(block, menu) {
+    ensureCrypto();
+    const page = mockReload();
+    const view = render(card(block, menu));
+    fireEvent.click(screen.getByText('Accept order'));
+    await wait(() => expect(page.reload.mock.calls.length + alerts.length).toBeGreaterThan(0));
+    page.restore();
+    view.unmount();
+    return page;
+  }
+  const shifts = () => JSON.parse(localStorage.getItem(deploymentKey('gridShifts')) || '{}');
+
+  it('accepts a total within half a step of its prices and keeps the difference for the running shift', async () => {
+    // two of item 3 at U$7: U$14; the customer sent U$15
+    const page = await accept(orderBlock('ORDERED', { committed: ZERO }));
+    expect(alerts).toEqual([]);
+    expect(page.reload).toHaveBeenCalled();
+    expect(calls.map((c) => c.name)).toEqual(['prepareOrder']);
+    expect(shifts()).toEqual({ ['7:' + ORDER_ADDRESSES[7]]: 100 });
+  });
+
+  // [total sent, item price (two of item 3), accepted]: the bound of U$2.50 both ways, on the grid
+  [[1000, 6.25, true], [1500, 6.25, true], [1000, 6.26, false], [1500, 6.26, true],
+    [1500, 6.24, false], [1000, 6.24, true], [2000, 7, false]].forEach(([cents, price, ok]) => {
+    const items = (2 * price).toFixed(2);
+    it((ok ? 'accepts' : 'refuses') + ' a total of U$' + (cents / 100).toFixed(2) + ' for items of U$' + items + ' at its prices', async () => {
+      sentOrder.total = usd(cents);
+      await accept(orderBlock('ORDERED', { committed: ZERO }), { restaurantId: 12, items: [{ id: 3, title: 'Pão de queijo', price: price }] });
+      if (ok) {
+        expect(alerts).toEqual([]);
+        expect(calls.map((c) => c.name)).toEqual(['prepareOrder']);
+      } else {
+        expect(alerts).toHaveLength(1);
+        expect(alerts[0]).toMatch(new RegExp('^The total the customer sent \\(U\\$ [0-9.]+\\) differs from your prices for these items \\(U\\$ ' +
+          items.replace('.', '\\.') + '\\) by more than U\\$ 2\\.50\\. Refuse it'));
+        expect(calls).toEqual([]);
+        // nothing was prepared for the order either
+        expect(localStorage.getItem(deploymentKey('paymentNoteSecrets'))).toBeNull();
+        expect(shifts()).toEqual({});
+      }
+    });
+  });
+
+  // a Chain deployed without the grid, or with a finer one, takes such totals; the establishment does not
+  [1400, 1650, 1150].forEach((cents) => {
+    it('refuses a total of U$' + (cents / 100).toFixed(2) + ', which is not a multiple of U$5.00', async () => {
+      sentOrder.total = usd(cents);
+      await accept(orderBlock('ORDERED', { committed: ZERO }));
+      expect(alerts).toHaveLength(1);
+      expect(alerts[0]).toMatch(/is not a multiple of U\$ 5\.00, the rounding of every order total\. Refuse it/);
+      expect(calls).toEqual([]);
+      expect(localStorage.getItem(deploymentKey('paymentNoteSecrets'))).toBeNull();
+      expect(shifts()).toEqual({});
+    });
+  });
+
+  it('prices the items at its own menu, not at the prices the order carries', async () => {
+    // the order says U$7 each; the menu now says U$9.50: U$19, and U$15 is too far from it
+    await accept(orderBlock('ORDERED', { committed: ZERO }), { restaurantId: 12, items: [{ id: 3, title: 'Pão de queijo', price: 9.5 }] });
+    expect(alerts[0]).toMatch(/\(U\$ 19\.00\)/);
+    expect(calls).toEqual([]);
+  });
+
+  it('refuses an item that is not on its menu, an order for another establishment, an older order and a missing menu', async () => {
+    await accept(orderBlock('ORDERED', { committed: ZERO }), { restaurantId: 12, items: [{ id: 4, title: 'Tea', price: 7 }] });
+    expect(alerts[0]).toMatch(/not on your menu \(id 3\)/);
+    alerts.length = 0;
+    await accept(orderBlock('ORDERED', { committed: ZERO }), { restaurantId: 13, items: MENU.items });
+    expect(alerts[0]).toMatch(/names another establishment/);
+    alerts.length = 0;
+    await accept(orderBlock('ORDERED', { committed: ZERO, json: true }));
+    expect(alerts[0]).toMatch(/older format/);
+    alerts.length = 0;
+    await accept(orderBlock('ORDERED', { committed: ZERO }), null);
+    expect(alerts[0]).toMatch(/menu could not be read/);
+    expect(calls).toEqual([]);
+  });
+
+  it('refuses when the total sent cannot be read: the order was not made by a call of Chain, or the order holds another amount', async () => {
+    sentOrder.to = '0x00000000000000000000000000000000000000ee';
+    await accept(orderBlock('ORDERED', { committed: ZERO }));
+    expect(alerts[0]).toMatch(/could not be read from the chain/);
+    alerts.length = 0;
+    resetSentOrder();
+    const held = cardWeb3.eth.Contract;
+    cardWeb3.eth.Contract = function () {
+      held.call(this);
+      this.methods.getPayment = () => ({ call: () => Promise.resolve(['1', '0', '0', '0']) });
+    };
+    try {
+      await accept(orderBlock('ORDERED', { committed: ZERO }));
+      expect(alerts[0]).toMatch(/could not be read from the chain/);
+    } finally {
+      cardWeb3.eth.Contract = held;
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it('offers the worker minimums only as the common presets, and sends the chosen one', async () => {
+    ensureCrypto();
+    const page = mockReload();
+    const { container } = render(card(orderBlock('ORDERED', { committed: ZERO })));
+    expect(container.querySelectorAll('input[type="number"]')).toHaveLength(0);
+    const select = screen.getByLabelText('Workers who can take it:');
+    expect([...select.options].map((o) => o.textContent)).toEqual([
+      'Any worker', 'Rated 3.5 stars or more, with 5 deliveries or more', 'Rated 4.5 stars or more, with 20 deliveries or more',
+    ]);
+    fireEvent.change(select, { target: { value: 'experienced' } });
+    fireEvent.click(screen.getByText('Accept order'));
+    await wait(() => expect(page.reload).toHaveBeenCalled());
+    page.restore();
+    expect(calls[0].args.slice(2)).toEqual([45, 20]);
+  });
+});
+
+describe('accepting an order on a Chain with the settlement fee', () => {
+  it('sends the collateral and the fee from the main wallet, by the dApps\' fee rule: NOTE_GAS x 3/2 x the highest gas price of the fee settings it gives', async () => {
+    if (!window.crypto) window.crypto = {};
+    if (!window.crypto.getRandomValues) window.crypto.getRandomValues = (bytes) => require('crypto').randomFillSync(bytes);
+    const page = mockReload();
+    const getBlock = cardWeb3.eth.getBlock;
+    chain.methods.NOTE_GAS = () => ({ call: () => Promise.resolve('670000') });
+    cardWeb3.eth.getBlock = () => Promise.resolve({ timestamp: latestBlockTime, baseFeePerGas: 2000000000 });
+    // the node suggests a priority fee of 1 gwei
+    cardWeb3.currentProvider = { request: async ({ method }) => (method === 'eth_maxPriorityFeePerGas' ? '0x3b9aca00' : null) };
+    try {
+      render(card(orderBlock('ORDERED', { committed: ZERO })));
+      fireEvent.click(screen.getByText('Accept order'));
+      await wait(() => expect(page.reload).toHaveBeenCalled());
+      expect(alerts).toEqual([]);
+      expect(calls[0].name).toBe('prepareOrder');
+      // the fee settings of the rule (2 x 2 gwei + 1 gwei), sent with the call so that the gas price cannot
+      // be higher: 0.001 ETH of collateral and 670,000 x 3/2 x 5 gwei = 0.005025 ETH of fee
+      expect(calls[0].options).toMatchObject({ from: ESTABLISHMENT, value: '6025000000000000', maxFeePerGas: '5000000000', maxPriorityFeePerGas: '1000000000' });
+    } finally {
+      delete chain.methods.NOTE_GAS;
+      delete cardWeb3.currentProvider;
+      cardWeb3.eth.getBlock = getBlock;
+      page.restore();
+    }
+  });
+
+  it('from the main wallet, a node that suggests no priority fee: the floor of the rule, 0.001 gwei', async () => {
+    if (!window.crypto) window.crypto = {};
+    if (!window.crypto.getRandomValues) window.crypto.getRandomValues = (bytes) => require('crypto').randomFillSync(bytes);
+    const page = mockReload();
+    const getBlock = cardWeb3.eth.getBlock;
+    chain.methods.NOTE_GAS = () => ({ call: () => Promise.resolve('670000') });
+    cardWeb3.eth.getBlock = () => Promise.resolve({ timestamp: latestBlockTime, baseFeePerGas: 2000000000 });
+    try {
+      render(card(orderBlock('ORDERED', { committed: ZERO })));
+      fireEvent.click(screen.getByText('Accept order'));
+      await wait(() => expect(page.reload).toHaveBeenCalled());
+      // 2 x 2 gwei + 0.001 gwei; fee 670,000 x 3/2 x 4.001 gwei
+      expect(calls[0].options).toMatchObject({ from: ESTABLISHMENT, value: (1000000000000000n + 670000n * 4001000000n * 3n / 2n).toString(), maxFeePerGas: '4001000000', maxPriorityFeePerGas: '1000000' });
+    } finally {
+      delete chain.methods.NOTE_GAS;
+      cardWeb3.eth.getBlock = getBlock;
+      page.restore();
+    }
+  });
+});
+
 describe('accepting an order again', () => {
   it('uses the payment secrets of the earlier attempt, so that they are never replaced', async () => {
     if (!window.crypto) window.crypto = {};
@@ -792,10 +981,11 @@ describe('replacing the worker', () => {
   });
 
   it('keeps the button when the commitments could not be read: the contract decides', async () => {
+    const getPastLogs = cardWeb3.eth.getPastLogs;
     cardWeb3.eth.getPastLogs = () => Promise.reject(new Error('network'));
     render(card(orderBlock('WAITING')));
     await wait(() => expect(screen.getByText('Call other deliveryman')).toBeTruthy());
-    cardWeb3.eth.getPastLogs = (filter) => { logFilters.push(filter); return Promise.resolve(actorLogs); };
+    cardWeb3.eth.getPastLogs = getPastLogs;
   });
 });
 

@@ -1,4 +1,4 @@
-import { leavingNotice, isWorkerView, leftOrderText, HANDOVER_TIMEOUT_SECONDS, ENDING_GAS_NOTE } from './leaving';
+import { leavingNotice, isWorkerView, leftOrderText, HANDOVER_TIMEOUT_SECONDS, ENDING_GAS_NOTE, ENDING_FEE_NOTE } from './leaving';
 
 const SINCE = 1760000000;
 
@@ -48,6 +48,18 @@ describe('leavingNotice: the gas of a leaving that ends the order', () => {
   it('says it as a condition when the position is not known', () => {
     expect(leavingNotice('WAITING', null, SINCE, SINCE + 60))
       .toMatch(/If the order ends: this transaction also returns the establishment's money to the payment pool/);
+  });
+
+  it('on a Chain with the settlement fee, says that the order pays the gas of that part back', () => {
+    expect(ENDING_FEE_NOTE).toMatch(/returns the establishment's money to the payment pool and uses more gas than the other steps; the order pays you back the gas of that part at the gas price you pay/);
+    for (const [status, position, now] of [['DISPATCHED', 1, SINCE + 60], ['WAITING', 2, SINCE + 60], ['WAITING', 1, SINCE + HANDOVER_TIMEOUT_SECONDS + 1]]) {
+      const text = leavingNotice(status, position, SINCE, now, true);
+      expect(text).toContain(ENDING_FEE_NOTE);
+      expect(text).not.toContain(ENDING_GAS_NOTE);
+      expect(leavingNotice(status, position, SINCE, now, false)).toContain(ENDING_GAS_NOTE);
+    }
+    expect(leavingNotice('WAITING', null, SINCE, SINCE + 60, true)).toMatch(/If the order ends: this transaction also returns .* the order pays you back the gas of that part/);
+    expect(leavingNotice('WAITING', 1, SINCE, SINCE + 60, true)).not.toMatch(/payment pool|gas/);
   });
 });
 

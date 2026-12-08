@@ -1,7 +1,8 @@
 /**
  * Deploy all FoodChain contracts in the correct order:
- *   Poseidon hasher, MergeWithdrawVerifier, GlobalReputation, Util, Storage,
- *   Chain (which deploys the Order implementation every order is a proxy of), StealthAnnouncer.
+ *   Poseidon hasher (the precompiled PoseidonT3 of scripts/poseidon-t3), MergeWithdrawVerifier,
+ *   GlobalReputation, Util, Storage, Chain (which deploys the Order implementation every order
+ *   is a proxy of), StealthAnnouncer.
  *
  * Prerequisites:
  *   1. Circuit verifier compiled: contracts/MergeWithdrawVerifier.sol
@@ -24,20 +25,31 @@
  *   MAX_FEE_GWEI=<n>       fee settings for every transaction, both optional
  *   PRIORITY_FEE_GWEI=<n>  (see scripts/deploy_common.js). No gas limit is ever set: each
  *                          transaction goes out with the node's own estimate.
+ *   NOTE_GAS=<gas>         Chain's NOTE_GAS: the gas that an ending pays its sender for the
+ *                          establishment's note at the dearest leaf of the tree, which sets the least
+ *                          settlement fee of an order (scripts/settlement_fee.js). Measure it on the
+ *                          network first. Required on any network but hardhat and localhost: the
+ *                          default was measured on the in-process network.
+ *   GRID_WEI=<wei>         Chain's GRID_WEI: the public grid of order totals, in wei (scripts/order_grid.js;
+ *                          default 5 x 10^15 wei = 5 U$, 0 for no grid). It must match the dApps' GRID_USD
+ *                          (utils/orderGrid.js). Required on any network but hardhat and localhost.
  * On the in-process network (no --network) nothing outlives the run, so the dApps' files are
  * never rewritten there: set CONFIG_OUT_DIR to get the generated files.
  *
  * The record of the deployment (network, chain id, deployer, prices at the start, every
  * transaction with its hash, block, gas used and effective gas price, every address, the deploy
- * block) is written to deployments/<network>.json, or to <CONFIG_OUT_DIR>/deployment.json.
+ * block, the kind of hasher, NOTE_GAS, GRID_WEI) is written to deployments/<network>.json, or to
+ * <CONFIG_OUT_DIR>/deployment.json.
  * scripts/verify_deployment.js checks a deployment from it without sending anything.
  */
 
 const hre = require("hardhat");
-const { poseidonContract } = require("circomlibjs");
 const fs = require("fs");
 const path = require("path");
 const { startRecord, recordPath } = require("./deploy_common");
+const { HASHER, hasherFactory, checkHasher } = require("./hasher");
+const { noteGasFromEnv } = require("./settlement_fee");
+const { gridWeiFromEnv } = require("./order_grid");
 
 const CONFIG_FILES = [
   "customer-frontend/src/services/config.js",
@@ -174,19 +186,27 @@ async function main() {
     console.log("ABIs refreshed; addresses and DEPLOY_BLOCK kept. Nothing was deployed.");
     return null;
   }
+  // Before anything is sent: on a public network NOTE_GAS must be the one measured there
+  const NOTE_GAS = noteGasFromEnv(hre.network.name);
+  // and the grid of order totals must be the one the dApps use
+  const GRID_WEI = gridWeiFromEnv(hre.network.name);
 
   const [deployer] = await hre.ethers.getSigners();
   console.log("Deploying with account:", deployer.address);
   console.log("Balance:", hre.ethers.formatEther(await hre.ethers.provider.getBalance(deployer.address)), "ETH\n");
   const rec = await startRecord(hre, "privacy", deployer, recordPath(hre, "deployment.json"));
   rec.data.denomination = DENOMINATION.toString();
+  rec.data.hasher = HASHER;
+  rec.data.noteGas = NOTE_GAS.toString();
+  rec.data.gridWei = GRID_WEI.toString();
 
   // ── 1. Poseidon hasher ─────────────────────────────────────────────────────
-  console.log("1/7  Deploying Poseidon hasher...");
-  const poseidonABI = poseidonContract.generateABI(2);
-  const poseidonBytecode = poseidonContract.createCode(2);
-  const PoseidonFactory = new hre.ethers.ContractFactory(poseidonABI, poseidonBytecode, deployer);
-  const POSEIDON = (await rec.deploy("Poseidon", PoseidonFactory)).address;
+  // PoseidonT3, precompiled with optimizer runs 2^32 - 1 (scripts/poseidon-t3/README.md). Its code
+  // and its hash of (0, 0) are checked before GlobalReputation is given its address; on a public
+  // network they are read again a few times before giving up (see Chain below).
+  console.log("1/7  Deploying Poseidon hasher (PoseidonT3)...");
+  const POSEIDON = (await rec.deploy("Poseidon", hasherFactory(hre.ethers, deployer))).address;
+  await checkHasher(hre.ethers, POSEIDON, HASHER, hre.network.name === "hardhat" ? 1 : 15);
   console.log("     Poseidon:", POSEIDON);
 
   // ── 2. MergeWithdrawVerifier ──────────────────────────────────────────────
@@ -216,13 +236,13 @@ async function main() {
   console.log("     Storage:", STORAGE);
 
   // ── 6. Chain (linked with Util) ────────────────────────────────────────────
-  // Chain keeps the reputation and storage addresses fixed. Its constructor deploys the
-  // Order implementation (the code of every order), which is why Chain needs the Util link.
-  console.log("6/7  Deploying Chain...");
+  // Chain keeps the reputation and storage addresses, NOTE_GAS and GRID_WEI fixed. Its constructor deploys
+  // the Order implementation (the code of every order), which is why Chain needs the Util link.
+  console.log("6/7  Deploying Chain (NOTE_GAS:", NOTE_GAS.toString(), "gas; GRID_WEI:", GRID_WEI.toString(), "wei)...");
   const Chain = await hre.ethers.getContractFactory("Chain", {
     libraries: { "contracts/Order.sol:Util": UTIL }
   });
-  const { contract: chain, address: CHAIN } = await rec.deploy("Chain", Chain, [REPUTATION, STORAGE]);
+  const { contract: chain, address: CHAIN } = await rec.deploy("Chain", Chain, [REPUTATION, STORAGE, NOTE_GAS, GRID_WEI]);
   // A public endpoint may answer a call against a backend that has not yet applied the
   // deployment's block (seen on OP Sepolia on 2026-10-14: an empty result right after the
   // receipt). Read again a few times before giving up.
@@ -261,6 +281,8 @@ async function main() {
   console.log("Order implementation:  ", ORDER_IMPLEMENTATION);
   console.log("StealthAnnouncer:      ", STEALTH);
   console.log("Denomination:          ", hre.ethers.formatEther(DENOMINATION), "ETH");
+  console.log("NOTE_GAS:              ", NOTE_GAS.toString(), "gas");
+  console.log("GRID_WEI:              ", GRID_WEI.toString(), "wei");
   console.log("Gas used:              ", rec.data.totalGasUsed.toLocaleString("en-US"), `in ${rec.data.transactions.length} transactions`);
   console.log("Fees paid:             ", hre.ethers.formatEther(rec.data.totalFeeWei), "ETH");
 

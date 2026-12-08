@@ -12,6 +12,8 @@
 
 const hre = require("hardhat");
 const fs = require("fs");
+const { POSEIDON_ZERO, hashAt, hasherOfRecord, poseidonT3Runtime } = require("./hasher");
+const { settlementFeeFor, reimbursementCap } = require("./settlement_fee");
 const { ethers } = hre;
 
 function check(condition, label) {
@@ -33,7 +35,8 @@ async function main() {
   const chain = await ethers.getContractAt("Chain", c.Chain);
   const reputation = await ethers.getContractAt("GlobalReputation", c.GlobalReputation);
   const storage = await ethers.getContractAt("Storage", c.Storage);
-  const hasher = new ethers.Contract(c.Poseidon, ["function poseidon(uint256[2]) pure returns (uint256)"], ethers.provider);
+  const hasherKind = hasherOfRecord(deployment);
+  const hash = hashAt(ethers, c.Poseidon, ethers.provider, hasherKind);
 
   console.log("\nFixed addresses and links");
   check((await chain.reputation()) === c.GlobalReputation, "Chain.reputation() is the deployed GlobalReputation");
@@ -45,16 +48,22 @@ async function main() {
   check((await reputation.hasher()) === c.Poseidon, "GlobalReputation.hasher() is the Poseidon hasher");
   check((await reputation.mergeWithdrawVerifier()) === c.MergeWithdrawVerifier, "GlobalReputation.mergeWithdrawVerifier() is the verifier");
   check(!(await chain.isOrder(c.OrderImplementation)), "the implementation is not an order");
+  const noteGas = await chain.NOTE_GAS();
+  if (deployment.noteGas !== undefined) check(noteGas.toString() === String(deployment.noteGas), `Chain.NOTE_GAS() is the recorded NOTE_GAS (${deployment.noteGas})`);
+  if (deployment.gridWei !== undefined) check((await chain.GRID_WEI()).toString() === String(deployment.gridWei), `Chain.GRID_WEI() is the recorded GRID_WEI (${deployment.gridWei})`);
 
   console.log("\nPayment pool");
-  const zero = await hasher.poseidon([0n, 0n]);
-  check(zero === 14744269619966411208579211824598458697587494354926760081771325075741142829156n, "poseidon(0, 0) is the circomlibjs value");
+  if (hasherKind === "PoseidonT3") {
+    check((await ethers.provider.getCode(c.Poseidon)).toLowerCase() === poseidonT3Runtime(c.Poseidon), "the hasher's code is the precompiled PoseidonT3");
+  }
+  const zero = await hash(0n, 0n);
+  check(zero === POSEIDON_ZERO, `poseidon(0, 0) of the hasher (${hasherKind}) is the circomlibjs value`);
   // Root of a depth-25 tree whose only leaf is the dummy note poseidon(poseidon(0, 0), 0)
-  let node = await hasher.poseidon([zero, 0n]);
+  let node = await hash(zero, 0n);
   let empty = 0n;
   for (let level = 0; level < 25; level++) {
-    node = await hasher.poseidon([node, empty]);
-    empty = await hasher.poseidon([empty, empty]);
+    node = await hash(node, empty);
+    empty = await hash(empty, empty);
   }
   const firstIndex = await reputation.noteNextIndex();
   const rootBefore = await reputation.noteRoot();
@@ -82,7 +91,13 @@ async function main() {
 
   const before = await reputation.workers(worker.address);
   const paymentCommitment = 12345n; // any non-zero value: the revenue goes into the pool as a note
-  await (await chain.connect(establishment).prepareOrder(order, paymentCommitment, 0, 0, { value: fee })).wait();
+  // With a payment commitment the establishment also deposits the settlement fee, by the manager
+  // dApp's rule: NOTE_GAS x the legacy gas price of its transaction x 3/2. The delivery pays the
+  // worker the gas of the note, at most NOTE_GAS x its gas price; the note and the establishment's
+  // address get the rest of the fee.
+  const { gasPrice } = await ethers.provider.getFeeData();
+  const settlement = settlementFeeFor(noteGas, gasPrice);
+  await (await chain.connect(establishment).prepareOrder(order, paymentCommitment, 0, 0, { value: fee + settlement, gasPrice, type: 0 })).wait();
   await expectRevert(chain.connect(worker).confirmIntention.staticCall(order, index, c.GlobalReputation, ethers.ZeroHash, ethers.ZeroHash),
     "Unknown storage contract", "confirmIntention with another storage address is refused");
   const key = [ethers.encodeBytes32String("first half"), ethers.encodeBytes32String("second half")];
@@ -97,8 +112,21 @@ async function main() {
   const pickup = await worker.signMessage(ethers.getBytes(await chain.handoverDigest(order, 1, worker.address)));
   await (await chain.connect(establishment).pickupOrder(order, pickup)).wait();
   const delivery = await customer.signMessage(ethers.getBytes(await chain.handoverDigest(order, 2, worker.address)));
-  await (await chain.connect(worker).deliveryOrder(order, delivery)).wait();
+  const workerBefore = await ethers.provider.getBalance(worker.address);
+  const establishmentBefore = await ethers.provider.getBalance(establishment.address);
+  const poolBefore = await ethers.provider.getBalance(c.GlobalReputation);
+  const delivered = await (await chain.connect(worker).deliveryOrder(order, delivery)).wait();
   check((await step()) === "CONCLUDED", "getOrder: CONCLUDED after pickup and delivery");
+  const cap = reimbursementCap(noteGas, settlement, delivered.gasPrice);
+  const paidForNote = (await ethers.provider.getBalance(worker.address)) - workerBefore + delivered.gasUsed * delivered.gasPrice - fee;
+  check(noteGas === 0n ? paidForNote === 0n : paidForNote > 0n && paidForNote <= cap && paidForNote < delivered.gasUsed * delivered.gasPrice,
+    `the delivery paid the worker the fee and ${paidForNote / delivered.gasPrice} gas for the note at its gas price (at most ${cap / delivered.gasPrice})`);
+  const note = (await chain.connect(establishment).getOrder(order))[5];
+  check(note === total + fee + settlement - cap && (await ethers.provider.getBalance(c.GlobalReputation)) - poolBefore === note,
+    "the note holds the revenue, the collateral and what the fee has beyond the most a sender can be paid");
+  check((await ethers.provider.getBalance(establishment.address)) - establishmentBefore === cap - paidForNote,
+    "the establishment's address got back the rest of that most");
+  check((await ethers.provider.getBalance(order)) === 0n, "the order holds nothing after the delivery");
 
   check((await reputation.noteNextIndex()) === firstIndex + 1n, "the revenue note was inserted into the pool");
   const rootAfter = await reputation.noteRoot();

@@ -12,8 +12,13 @@
  *   - the network's chain id is the record's; code at every address; every recorded
  *     transaction (mined, successful, sent by the deployer, same block, gas and created address)
  *   - Chain: its reputation and storage contracts, its order implementation, that the
- *     implementation is not an order; the two setChain links; the pool's hasher and verifier
- *   - the pool: poseidon(0, 0), the first root recomputed from the hasher, the dummy nullifier
+ *     implementation is not an order, its NOTE_GAS (the most an ending pays its sender for the
+ *     establishment's note, which sets the least settlement fee of an order; a record without one is
+ *     of a deployment before the fee), its GRID_WEI (the grid of order totals; a record without one
+ *     is of a deployment before the grid); the two setChain links; the pool's hasher and verifier
+ *   - the pool: poseidon(0, 0), the first root recomputed from the hasher, the dummy nullifier.
+ *     The hasher is the one the record names (scripts/hasher.js; a record without one has the
+ *     circomlibjs hasher); the code of a PoseidonT3 hasher is the precompiled build
  *   - the announcer: its code is the compiled StealthAnnouncer
  *   - the baseline: No_Chain's order implementation, and that it is a blank order
  * Every check runs; the script exits with 1 if any of them failed.
@@ -22,9 +27,8 @@
 const hre = require("hardhat");
 const fs = require("fs");
 const path = require("path");
+const { POSEIDON_ZERO, hashAt, hasherOfRecord, poseidonT3Runtime } = require("./hasher");
 const { ethers } = hre;
-
-const POSEIDON_ZERO = 14744269619966411208579211824598458697587494354926760081771325075741142829156n;
 
 let failures = 0;
 function check(condition, label, detail) {
@@ -132,7 +136,8 @@ async function verifyPrivacy(d, c) {
   const chain = view(c.Chain, [
     "function reputation() view returns (address)", "function storageContract() view returns (address)",
     "function orderImplementation() view returns (address)", "function isOrder(address) view returns (bool)",
-    "function getIndex() view returns (uint256)", "function findAddress(uint256) view returns (address)"]);
+    "function getIndex() view returns (uint256)", "function findAddress(uint256) view returns (address)",
+    "function NOTE_GAS() view returns (uint256)", "function GRID_WEI() view returns (uint256)"]);
   const reputation = view(c.GlobalReputation, [
     "function chain() view returns (address)", "function owner() view returns (address)",
     "function hasher() view returns (address)", "function mergeWithdrawVerifier() view returns (address)",
@@ -140,7 +145,8 @@ async function verifyPrivacy(d, c) {
     "function noteNextIndex() view returns (uint32)", "function isKnownNoteRoot(uint256) view returns (bool)",
     "function dummyNoteNullifierHash() view returns (uint256)"]);
   const storage = view(c.Storage, ["function chain() view returns (address)", "function owner() view returns (address)"]);
-  const hasher = view(c.Poseidon, ["function poseidon(uint256[2]) pure returns (uint256)"]);
+  const hasherKind = hasherOfRecord(d);
+  const hash = hashAt(ethers, c.Poseidon, ethers.provider, hasherKind);
   const eq = async (label, read, expected) => attempt(label, async () => {
     const got = await read();
     check(same(got, expected), label, `it is ${got}, the record says ${expected}`);
@@ -150,6 +156,10 @@ async function verifyPrivacy(d, c) {
   await eq("Chain.reputation() is the recorded GlobalReputation", () => chain.reputation(), c.GlobalReputation);
   await eq("Chain.storageContract() is the recorded Storage", () => chain.storageContract(), c.Storage);
   await eq("Chain.orderImplementation() is the recorded implementation", () => chain.orderImplementation(), c.OrderImplementation);
+  if (d.noteGas === undefined) note("the record names no NOTE_GAS (a deployment before the settlement fee): not compared");
+  else await eq("Chain.NOTE_GAS() is the recorded NOTE_GAS", async () => (await chain.NOTE_GAS()).toString(), String(d.noteGas));
+  if (d.gridWei === undefined) note("the record names no GRID_WEI (a deployment before the grid of order totals): not compared");
+  else await eq("Chain.GRID_WEI() is the recorded GRID_WEI", async () => (await chain.GRID_WEI()).toString(), String(d.gridWei));
   await attempt("the implementation is not an order", async () => {
     check((await chain.isOrder(c.OrderImplementation)) === false, "the implementation is not an order (Chain.isOrder)");
     check((await ethers.provider.getCode(c.OrderImplementation)).length - 2 > 2 * 45, "the implementation holds the Order code, not a proxy");
@@ -170,16 +180,16 @@ async function verifyPrivacy(d, c) {
 
   console.log(" Payment pool");
   await attempt("the pool's first root", async () => {
-    const zero = await hasher.poseidon([0n, 0n]);
-    check(zero === POSEIDON_ZERO, "poseidon(0, 0) of the hasher is the circomlibjs value");
+    const zero = await hash(0n, 0n);
+    check(zero === POSEIDON_ZERO, `poseidon(0, 0) of the hasher (${hasherKind}) is the circomlibjs value`);
     check((await reputation.dummyNoteNullifierHash()) === zero, "dummyNoteNullifierHash() is poseidon(0, 0)");
     // Root of the tree whose only leaf is the dummy note poseidon(poseidon(0, 0), 0)
     const depth = Number(await reputation.NOTE_TREE_DEPTH());
-    let node = await hasher.poseidon([zero, 0n]);
+    let node = await hash(zero, 0n);
     let empty = 0n;
     for (let level = 0; level < depth; level++) {
-      node = await hasher.poseidon([node, empty]);
-      empty = await hasher.poseidon([empty, empty]);
+      node = await hash(node, empty);
+      empty = await hash(empty, empty);
     }
     const index = await reputation.noteNextIndex();
     const root = await reputation.noteRoot();
@@ -198,6 +208,15 @@ async function verifyPrivacy(d, c) {
 
   console.log(" Code against the compiled artifacts");
   const strict = process.env.STRICT_CODE === "1";
+  // The precompiled hasher does not depend on ./artifacts: its code is always compared
+  if (hasherKind === "PoseidonT3") {
+    await attempt("the hasher", async () => {
+      const code = await ethers.provider.getCode(c.Poseidon);
+      check(code.toLowerCase() === poseidonT3Runtime(c.Poseidon), "Poseidon: the code is the precompiled PoseidonT3 (scripts/poseidon-t3/PoseidonT3.json)", `${(code.length - 2) / 2} bytes deployed`);
+    });
+  } else {
+    note(`Poseidon: the ${hasherKind} hasher, code not compared`);
+  }
   await attempt("the announcer", () => compareCode("StealthAnnouncer", c.StealthAnnouncer, "StealthAnnouncer.sol", "StealthAnnouncer", true));
   for (const [name, solFile, artName] of [["Chain", "Chain.sol", "Chain"], ["OrderImplementation", "Order.sol", "Order"], ["Util", "Order.sol", "Util"],
     ["GlobalReputation", "Reputation.sol", "GlobalReputation"], ["Storage", "Storage.sol", "Storage"], ["MergeWithdrawVerifier", "MergeWithdrawVerifier.sol", "MergeWithdrawVerifier"]]) {

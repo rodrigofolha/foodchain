@@ -1,0 +1,114 @@
+PASS src/components/Order/Order.test.js (5.63s)
+  ● Console
+
+    console.log src/components/Order/index.js:140
+      Order workers fetch error: network
+    console.error ../../foodchain/manager-frontend/node_modules/react-dom/cjs/react-dom.development.js:88
+      Warning: An update to OrderCard inside a test was not wrapped in act(...).
+      
+      When testing, code that causes React state updates should be wrapped into act(...):
+      
+      act(() => {
+        /* fire events that update state */
+      });
+      /* assert on the output */
+      
+      This ensures that you're testing the behavior the user would see in the browser. Learn more at https://fb.me/react-wrap-tests-with-act
+          in OrderCard (at Order.test.js:135)
+    console.error ../../foodchain/manager-frontend/node_modules/react-dom/cjs/react-dom.development.js:88
+      Warning: An update to OrderCard inside a test was not wrapped in act(...).
+      
+      When testing, code that causes React state updates should be wrapped into act(...):
+      
+      act(() => {
+        /* fire events that update state */
+      });
+      /* assert on the output */
+      
+      This ensures that you're testing the behavior the user would see in the browser. Learn more at https://fb.me/react-wrap-tests-with-act
+          in OrderCard (at Order.test.js:135)
+    console.error ../../foodchain/manager-frontend/node_modules/react-dom/cjs/react-dom.development.js:88
+      Warning: An update to OrderCard inside a test was not wrapped in act(...).
+      
+      When testing, code that causes React state updates should be wrapped into act(...):
+      
+      act(() => {
+        /* fire events that update state */
+      });
+      /* assert on the output */
+      
+      This ensures that you're testing the behavior the user would see in the browser. Learn more at https://fb.me/react-wrap-tests-with-act
+          in OrderCard (at Order.test.js:135)
+    console.error src/components/Order/index.js:922
+      Accept failed: Transaction failed: Failed to check for transaction receipt
+    console.log src/components/Order/index.js:140
+      Order workers fetch error: network
+    console.error src/components/Order/index.js:948
+      Rating failed: You have already rated this delivery worker on this order.
+    console.error src/components/Order/index.js:590
+      Cancel failed: This is not possible in the current state of the order. Reload the page to see its state.
+
+FAIL src/components/Order/OrderOneTime.test.js (21.061s)
+  ● Console
+
+    console.error src/components/Order/index.js:590
+      Cancel failed: Transaction failed: The order's one-time address holds 0.001 ETH and this transaction needs up to 0.0016 ETH (a gas limit of 1600000 at the current gas price): 0.0006 ETH
+    console.error src/components/Order/index.js:628
+      Contest failed: Transaction failed: The order's one-time address holds 0.001 ETH and this transaction needs up to 0.0016 ETH (a gas limit of 1600000 at the current gas price): 0.0006 ETH
+    console.error src/components/Order/index.js:609
+      Replacement failed: Transaction failed: The order's one-time address holds 0.001 ETH and this transaction needs up to 0.0016 ETH (a gas limit of 1600000 at the current gas price): 0.0006 ETH
+    console.error src/components/Order/index.js:948
+      Rating failed: Transaction failed: The order's one-time address holds 0.001 ETH and this transaction needs up to 0.0016 ETH (a gas limit of 1600000 at the current gas price): 0.0006 ETH
+    console.log src/components/Order/index.js:808
+      [Order] Generating ZK proof for pool withdrawal...
+    console.log src/components/Order/index.js:823
+      [Order] Submitting pool withdrawal from the stealth wallet...
+    console.log src/components/Order/index.js:808
+      [Order] Generating ZK proof for pool withdrawal...
+    console.log src/components/Order/index.js:823
+      [Order] Submitting pool withdrawal from the stealth wallet...
+    console.log src/components/Order/index.js:808
+      [Order] Generating ZK proof for pool withdrawal...
+    console.log src/components/Order/index.js:823
+      [Order] Submitting pool withdrawal from the stealth wallet...
+    console.log src/components/Order/index.js:808
+      [Order] Generating ZK proof for pool withdrawal...
+    console.log src/components/Order/index.js:823
+      [Order] Submitting pool withdrawal from the stealth wallet...
+    console.log src/components/Order/index.js:808
+      [Order] Generating ZK proof for pool withdrawal...
+    console.log src/components/Order/index.js:823
+      [Order] Submitting pool withdrawal from the stealth wallet...
+    console.error src/components/Order/index.js:844
+      [Order] mergeWithdraw was not sent: Transaction failed: The order's one-time address holds 0.001 ETH and this transaction needs up to 0.0016 ETH (a gas limit of 1600000 at the current gas price): 0.0006 ETH
+    console.log src/components/Order/index.js:216
+      Gas money read error: Too Many Requests
+    console.error src/components/Order/index.js:236
+      Gas money return failed: Transaction failed: timeout
+
+  ● a payout the one-time address did not take (added 2026-11-26) › is shown on an ended order and claimed by the one-time address to itself, through Chain
+
+    expect(received).toHaveLength(expected)
+
+    Expected length: 1
+    Received length: 0
+    Received array:  []
+
+      451 |     render(card(orderBlock('CANCELED BY CLIENT')));
+      452 |     fireEvent.click(await screen.findByText('Claim the payment'));
+    > 453 |     await wait(() => expect(sendOneTime.mock.calls.filter((c) => c[1] === 'claimPayment')).toHaveLength(1));
+          |                                                                                            ^
+      454 |     const call = sendOneTime.mock.calls.find((c) => c[1] === 'claimPayment');
+      455 |     expect(call[2]).toEqual([ORDER_ADDRESS, ONE_TIME]);
+      456 |     // from the one-time address, not from the main wallet
+
+      at src/components/Order/OrderOneTime.test.js:453:92
+      at runExpectation (../../foodchain/manager-frontend/node_modules/wait-for-expect/lib/index.js:46:25)
+      at listOnTimeout (node:internal/timers:581:17)
+      at processTimers (node:internal/timers:519:7)
+
+Test Suites: 1 failed, 1 passed, 2 total
+Tests:       1 failed, 67 passed, 68 total
+Snapshots:   0 total
+Time:        21.404s
+Ran all test suites matching /src\/components\/Order/i.

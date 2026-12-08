@@ -1,0 +1,109 @@
+{
+  "kind": "privacy",
+  "network": "hoodi",
+  "chainId": 560048,
+  "deployer": "0x82fD55a5eDc8F4242480dde230fe3Aa492eB156d",
+  "startedAt": "2026-12-08T23:02:49.423Z",
+  "completedAt": "2026-12-08T23:04:50.559Z",
+  "atStart": {
+    "block": 4174873,
+    "gasPrice": "1192626781",
+    "baseFeePerGas": "1092718578",
+    "maxPriorityFeePerGas": "99908203"
+  },
+  "feeSettings": {
+    "maxFeePerGas": "5000000000",
+    "maxPriorityFeePerGas": "200000000"
+  },
+  "deployBlock": 4174883,
+  "contracts": {
+    "Poseidon": "0x86adB8f10d4469ec31840ceb36ec71D8eF54a338",
+    "MergeWithdrawVerifier": "0xCCb5d0cBC1897a6Bc21ee05e7b51618c8d96D9A7",
+    "GlobalReputation": "0x6571Dd86A6Ea9Df18F3b2Ca634C3e2532DC95efb",
+    "Util": "0x28ea9824FD9D05B3c3e77439bc4A0F430FEF3C91",
+    "Storage": "0x4D501E4202765FCC4583444780d4FF5135f5882a",
+    "Chain": "0x0ece688ec6Ac73Dd78Efac7B2ADA2eC82085b1aD",
+    "OrderImplementation": "0xc86B65d0C1228DDd5756eAD3324175989187F488",
+    "StealthAnnouncer": "0x4f9524d5615b60E7Cf078D0638BC5F1Ed1e10Fa3"
+  },
+  "transactions": [
+    {
+      "name": "Poseidon",
+      "hash": "0xde65962771e6105192076211860e6278fc4ef36a3656f2635e042ec5a6873f86",
+      "blockNumber": 4174875,
+      "gasUsed": 5152862,
+      "effectiveGasPrice": "1286892537",
+      "contractAddress": "0x86adB8f10d4469ec31840ceb36ec71D8eF54a338"
+    },
+    {
+      "name": "MergeWithdrawVerifier",
+      "hash": "0x0cd730c43868523a1f15cde6d80c0000f3d6f2537a79882463db1bb04111a013",
+      "blockNumber": 4174876,
+      "gasUsed": 450491,
+      "effectiveGasPrice": "1177683808",
+      "contractAddress": "0xCCb5d0cBC1897a6Bc21ee05e7b51618c8d96D9A7"
+    },
+    {
+      "name": "GlobalReputation",
+      "hash": "0x063afb2dcfaf78db936ec996d7622a287ea7b5ceb345c2576feb1fce95153e6c",
+      "blockNumber": 4174877,
+      "gasUsed": 3172304,
+      "effectiveGasPrice": "1297599741",
+      "contractAddress": "0x6571Dd86A6Ea9Df18F3b2Ca634C3e2532DC95efb"
+    },
+    {
+      "name": "Util",
+      "hash": "0xe7cb941d4f4801cd666f0f3c7da428048dac620f3b997eb99b58a374f2f5be49",
+      "blockNumber": 4174878,
+      "gasUsed": 886508,
+      "effectiveGasPrice": "1176612772",
+      "contractAddress": "0x28ea9824FD9D05B3c3e77439bc4A0F430FEF3C91"
+    },
+    {
+      "name": "Storage",
+      "hash": "0xe04c99ad1b3ffbf85c0cb3ef22460b249e601ccf695464666bdc2789a4eb8d58",
+      "blockNumber": 4174879,
+      "gasUsed": 489598,
+      "effectiveGasPrice": "1292760437",
+      "contractAddress": "0x4D501E4202765FCC4583444780d4FF5135f5882a"
+    },
+    {
+      "name": "Chain",
+      "hash": "0x71082b8219939b4af00a65b3f4cc89454c91761436a7faa3bd939abf5f57ad8d",
+      "blockNumber": 4174880,
+      "gasUsed": 4494934,
+      "effectiveGasPrice": "1163643689",
+      "contractAddress": "0x0ece688ec6Ac73Dd78Efac7B2ADA2eC82085b1aD"
+    },
+    {
+      "name": "GlobalReputation.setChain",
+      "hash": "0xd606d77067c15c69329e08a06848c54a2d4e80f910037ccc76d0c4fd6547a520",
+      "blockNumber": 4174881,
+      "gasUsed": 44156,
+      "effectiveGasPrice": "1282497811",
+      "contractAddress": null
+    },
+    {
+      "name": "Storage.setChain",
+      "hash": "0xfebd5c20cc4de85d01906e754fec1c98439a1efc1ea2dd9d692c88cf5a0e97e0",
+      "blockNumber": 4174882,
+      "gasUsed": 44088,
+      "effectiveGasPrice": "1151820701",
+      "contractAddress": null
+    },
+    {
+      "name": "StealthAnnouncer",
+      "hash": "0x74c197de1bfc8532f28898436e81908f48f82e8aa6778f0bfecbe8943d09c26e",
+      "blockNumber": 4174883,
+      "gasUsed": 151293,
+      "effectiveGasPrice": "1261565441",
+      "contractAddress": "0x4f9524d5615b60E7Cf078D0638BC5F1Ed1e10Fa3"
+    }
+  ],
+  "totalGasUsed": 14886234,
+  "totalFeeWei": "18482885063073331",
+  "denomination": "1000000000000000",
+  "hasher": "PoseidonT3",
+  "noteGas": "670000",
+  "gridWei": "5000000000000000"
+}

@@ -1,0 +1,29 @@
+FAIL src/Pages/Checkout/Checkout.test.js
+  Checkout: placing an order
+    ✓ sends the announcement and makeOrder with the node's estimate and its margin, not a fixed limit (346ms)
+    ✕ sends the announcement and makeOrder with the dApps' fee rule: maxFeePerGas 2 x the base fee + the tip, the estimates made with the same fees (added 2026-11-26) (284ms)
+    ✓ sends no order, keeps nothing pending and shows the contract's reason when the estimate reverts (242ms)
+    ✓ sends nothing at all when the network of the wallet cannot be read (28ms)
+
+  ● Checkout: placing an order › sends the announcement and makeOrder with the dApps' fee rule: maxFeePerGas 2 x the base fee + the tip, the estimates made with the same fees (added 2026-11-26)
+
+    expect(received).toContainEqual(expected) // deep equality
+
+    Expected value: ["estimate makeOrder", {"from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", "maxFeePerGas": "0x7d2b7500", "maxPriorityFeePerGas": "0x5f5e100", "value": "23000000000000000"}]
+    Received array: [["contract", "0xA96bB7125A6E345b11F9044652C974acb1F075D3"], ["getBlock", "latest"], ["rpc", "eth_maxPriorityFeePerGas"], ["estimate announce", {"from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", "maxFeePerGas": "0x7d2b7500", "maxPriorityFeePerGas": "0x5f5e100"}], ["announce", [1, "0x8f2B25e04Ad5Bd3Fa80abA7651EbAc81A9d0F3C8", "0x03543e90d8a33920d71e8e70cc661194c9000f912921df51ee4df3d0860b2bd69c", 172], {"from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", "gas": 36990, "maxFeePerGas": "0x7d2b7500", "maxPriorityFeePerGas": "0x5f5e100"}], ["estimate makeOrder", {"from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", "value": "23000000000000000"}], ["makeOrder", ["0x8f2B25e04Ad5Bd3Fa80abA7651EbAc81A9d0F3C8", "3000000000000000", "20000000000000000", "0x7b2276657273696f6e223a227832353531392d7873616c736132302d706f6c7931333035222c226e6f6e6365223a222b4e393966744258725956647569426774667246364f624d6875306a41746734222c22657068656d5075626c69634b6579223a22436872374c2b48467a73346c577341486b2f514645764674626b517130385734544b31446a6848597453493d222c2263697068657274657874223a2267336c5a474934484175664d51544e775a5159585078647a50676833704f2f496767376b5658516c2f463177577938703862796a526239335849484f2f64526772524c31524474642f6a7a4945594f6c686773304365652b6c456630724853724d7044572f685378354e72615335363042492b50454e316a4534556b5161343d227d", "0x7b2276657273696f6e223a227832353531392d7873616c736132302d706f6c7931333035222c226e6f6e6365223a22762b744f4d4575692f323857687243756d346b57662b74714a64466b6b486474222c22657068656d5075626c69634b6579223a22464c476276613246574272766654644d3767594163624946326b6e686b3561614d7072464d3038336d7a493d222c2263697068657274657874223a22386f736b624d3534574d7742497853344a362f484c3141314f6f31647630542f4a66734f616a596b73392b7a614c586f6873754e346a2b4c37566677546b584651744d384c6543796676383d227d", "0xa41Ed474Aad9Bc16e21b73b69BDF7e9f1e02E919", "0x8f2B25e04Ad5Bd3Fa80abA7651EbAc81A9d0F3C8", "2400000000000000", "zone-1"], {"from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", "gas": 7556970, "value": "23000000000000000"}]]
+
+      151 |     await wait(() => expect(history.push).toHaveBeenCalledWith('/user'));
+      152 |     const value = '23000000000000000';
+    > 153 |     expect(trace).toContainEqual(['estimate makeOrder', Object.assign({ from: CUSTOMER, value: value }, FEES)]);
+          |                   ^
+      154 |     const order = trace.find(entry => entry[0] === 'makeOrder');
+      155 |     expect(order[2]).toEqual(Object.assign({ from: CUSTOMER, value: value, gas: 7556970 }, FEES));
+      156 |     expect(order[2].gasPrice).toBeUndefined();
+
+      at Object.<anonymous> (src/Pages/Checkout/Checkout.test.js:153:19)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 3 passed, 4 total
+Snapshots:   0 total
+Time:        2.267s, estimated 4s
+Ran all test suites matching /src\/Pages\/Checkout/i.

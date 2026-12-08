@@ -6,6 +6,7 @@ import { STORAGE_ADDRESS, REPUTATION_ADDRESS } from '../../services/config';
 import { usesReputationContract } from '../../utils/orderCheck';
 import { parseContractError, errorText } from '../../utils/contractErrors';
 import { withEstimatedGas } from '../../utils/txGas';
+import { sendWithFees } from '../../utils/txFees';
 import { qualification } from '../../utils/workerRecord';
 import {
   Container, Thumbnail, Image, CardBody, CardFooter,
@@ -41,7 +42,7 @@ export default function OrderItem({ order, total, restaurant, zone, chain, histo
         let bytesFirst = ethers.utils.formatBytes32String(firstHalf);
         let bytesSecond = ethers.utils.formatBytes32String(secondHalf);
         const commitment = chain.methods.confirmIntention(orderAddress, order_id, STORAGE_ADDRESS, bytesFirst, bytesSecond);
-        await commitment.send(await withEstimatedGas(commitment, {from: accounts[0]}));
+        await sendWithFees(web3, chain, commitment, { from: accounts[0] }, withEstimatedGas);
         setLoading(false);
         history.push('/user');
       } catch (err) {

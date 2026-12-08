@@ -1,0 +1,151 @@
+  console.error
+    Warning: An update to Orders inside a test was not wrapped in act(...).
+    
+    When testing, code that causes React state updates should be wrapped into act(...):
+    
+    act(() => {
+      /* fire events that update state */
+    });
+    /* assert on the output */
+    
+    This ensures that you're testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act
+        at Orders (/home/rfolha/workspace/foodchain-gas/deliveryman-frontend/src/Components/PastOrder/index.js:41:46)
+
+      103 |         const orderAddress = await chain.methods.findAddress(orderBlock[0]).call();
+      104 |         const amount = await creditFor(logWeb3 || web3, orderAddress, accounts[0]);
+    > 105 |         if (!stale) { setCredit(amount); setCreditOrder(orderAddress); }
+          |                                          ^
+      106 |       } catch (_) {
+      107 |         // not read: no claim is shown
+      108 |       }
+
+      at printWarning (../../foodchain/deliveryman-frontend/node_modules/react-dom/cjs/react-dom.development.js:67:30)
+      at error (../../foodchain/deliveryman-frontend/node_modules/react-dom/cjs/react-dom.development.js:43:5)
+      at warnIfNotCurrentlyActingUpdatesInDEV (../../foodchain/deliveryman-frontend/node_modules/react-dom/cjs/react-dom.development.js:24064:9)
+      at setCreditOrder (../../foodchain/deliveryman-frontend/node_modules/react-dom/cjs/react-dom.development.js:16135:9)
+      at readCredit (src/Components/PastOrder/index.js:105:42)
+
+  console.log
+    {}
+
+      at cancelOrder (src/Components/PastOrder/index.js:335:17)
+
+  console.error
+    Error: Not implemented: navigation (except hash changes)
+        at module.exports (/home/rfolha/workspace/foodchain/deliveryman-frontend/node_modules/jsdom/lib/jsdom/browser/not-implemented.js:9:17)
+        at navigateFetch (/home/rfolha/workspace/foodchain/deliveryman-frontend/node_modules/jsdom/lib/jsdom/living/window/navigation.js:76:3)
+        at exports.navigate (/home/rfolha/workspace/foodchain/deliveryman-frontend/node_modules/jsdom/lib/jsdom/living/window/navigation.js:54:3)
+        at LocationImpl.reload (/home/rfolha/workspace/foodchain/deliveryman-frontend/node_modules/jsdom/lib/jsdom/living/window/Location-impl.js:236:5)
+        at Location.reload (/home/rfolha/workspace/foodchain/deliveryman-frontend/node_modules/jsdom/lib/jsdom/living/generated/Location.js:99:36)
+        at cancelOrder (/home/rfolha/workspace/foodchain-gas/deliveryman-frontend/src/Components/PastOrder/index.js:337:25) undefined
+
+      at VirtualConsole.<anonymous> (../../foodchain/deliveryman-frontend/node_modules/jsdom/lib/jsdom/virtual-console.js:29:45)
+      at module.exports (../../foodchain/deliveryman-frontend/node_modules/jsdom/lib/jsdom/browser/not-implemented.js:12:26)
+      at navigateFetch (../../foodchain/deliveryman-frontend/node_modules/jsdom/lib/jsdom/living/window/navigation.js:76:3)
+      at exports.navigate (../../foodchain/deliveryman-frontend/node_modules/jsdom/lib/jsdom/living/window/navigation.js:54:3)
+      at LocationImpl.reload (../../foodchain/deliveryman-frontend/node_modules/jsdom/lib/jsdom/living/window/Location-impl.js:236:5)
+      at Location.reload (../../foodchain/deliveryman-frontend/node_modules/jsdom/lib/jsdom/living/generated/Location.js:99:36)
+
+  console.log
+    {}
+
+      at deliveryOrder (src/Components/PastOrder/index.js:361:17)
+
+  console.error
+    Error: Not implemented: navigation (except hash changes)
+        at module.exports (/home/rfolha/workspace/foodchain/deliveryman-frontend/node_modules/jsdom/lib/jsdom/browser/not-implemented.js:9:17)
+        at navigateFetch (/home/rfolha/workspace/foodchain/deliveryman-frontend/node_modules/jsdom/lib/jsdom/living/window/navigation.js:76:3)
+        at exports.navigate (/home/rfolha/workspace/foodchain/deliveryman-frontend/node_modules/jsdom/lib/jsdom/living/window/navigation.js:54:3)
+        at LocationImpl.reload (/home/rfolha/workspace/foodchain/deliveryman-frontend/node_modules/jsdom/lib/jsdom/living/window/Location-impl.js:236:5)
+        at Location.reload (/home/rfolha/workspace/foodchain/deliveryman-frontend/node_modules/jsdom/lib/jsdom/living/generated/Location.js:99:36)
+        at deliveryOrder (/home/rfolha/workspace/foodchain-gas/deliveryman-frontend/src/Components/PastOrder/index.js:363:25) undefined
+
+      at VirtualConsole.<anonymous> (../../foodchain/deliveryman-frontend/node_modules/jsdom/lib/jsdom/virtual-console.js:29:45)
+      at module.exports (../../foodchain/deliveryman-frontend/node_modules/jsdom/lib/jsdom/browser/not-implemented.js:12:26)
+      at navigateFetch (../../foodchain/deliveryman-frontend/node_modules/jsdom/lib/jsdom/living/window/navigation.js:76:3)
+      at exports.navigate (../../foodchain/deliveryman-frontend/node_modules/jsdom/lib/jsdom/living/window/navigation.js:54:3)
+      at LocationImpl.reload (../../foodchain/deliveryman-frontend/node_modules/jsdom/lib/jsdom/living/window/Location-impl.js:236:5)
+      at Location.reload (../../foodchain/deliveryman-frontend/node_modules/jsdom/lib/jsdom/living/generated/Location.js:99:36)
+
+FAIL src/Components/PastOrder/PastOrder.test.js (7.391 s)
+  PastOrder with a sealed order
+    ✓ shows the establishment after one decryption, and neither the address nor the items (55 ms)
+    ✓ shows the confirmation while the order waits, and takes the key only once the order is dispatched (78 ms)
+    ✓ follows the dispatch by itself while the confirmation is shown (5022 ms)
+    ✓ hides the confirmation when the order is no longer theirs (15 ms)
+    ✓ signs after "More details" too, and tells the order of the steps (14 ms)
+    ✓ offers the scan of the key first on a dispatched order, and loads the details with it (18 ms)
+    ✓ opens a dispatched order with the scanned key in one step (20 ms)
+    ✓ says that a dispatched order is still closed, and that a wrong key leaves it closed (17 ms)
+    ✓ refuses a key that does not open the details and says so (15 ms)
+    ✓ opens with the pasted key and keeps it (11 ms)
+    ✓ opens with a scanned key and ignores QR codes that are not pickup keys (18 ms)
+    ✓ reopens after a reload with the kept key, when the order is on its way (12 ms)
+    ✓ reopens with the kept key while the order still waits, as before (11 ms)
+    ✓ asks for the key again when the kept key does not open the details (8 ms)
+    ✓ shows nothing when the sealed text was changed (10 ms)
+  PastOrder with an order placed before the pickup key existed
+    ✓ opens the items and the address with the wallet, as before (8 ms)
+    ✓ does not print or show the text of items that are not in a readable format (5 ms)
+    ✓ signs the pickup without a pickup key (11 ms)
+    ✓ opens a dispatched order with the wallet, and then asks for no key (9 ms)
+    ✓ says so when the customer has not sent the details yet (54 ms)
+    ✓ does not sign the pickup while the customer has not sent the details (61 ms)
+  PastOrder reading the customer's details from the Information logs
+    ✓ asks the log provider for the logs of Storage, by order index and own position (6 ms)
+    ✓ gives a second worker the post made for them, not the first worker's (10 ms)
+    ✓ does not let a second worker sign while the customer has posted for the first worker only (55 ms)
+    ✓ neither signs nor decrypts for an account the order's logs do not name as a worker (105 ms)
+  PastOrder when the worker leaves an order
+    ✓ tells a first worker what leaving before pickup means, and sends nothing if they decline (15 ms)
+    ✓ tells a first worker who committed more than an hour ago that the order ends (7 ms)
+    ✓ tells a second worker that the order ends (6 ms)
+    ✓ says after pickup that the customer and the establishment can rate them (8 ms)
+    ✓ reads the step again before the notice: a card that has not followed the dispatch yet says both can rate (13 ms)
+    ✓ sends nothing and asks nothing when the order is no longer theirs (7 ms)
+    ✓ sends the cancellation once they confirm (18 ms)
+  PastOrder: gas of the worker's transactions
+    ✓ says near the buttons when leaving costs more gas (22 ms)
+    ✓ on a Chain with the settlement fee, says near the buttons and in the question that the order pays the gas of that part back (21 ms)
+    ✓ on a Chain whose NOTE_GAS is 0, says that leaving costs more gas (4 ms)
+    ✓ repeats it in the question when the leaving ends the order, and not when the order is offered again (17 ms)
+    ✓ sends the leaving with the estimate and its margin, never a fixed limit (13 ms)
+    ✓ sends nothing and shows the contract's reason when the estimate says the leaving would fail (10 ms)
+    ✓ sends the delivery with the estimate and its margin (10 ms)
+    ✓ shows the reason and sends no delivery when the estimate reverts (9 ms)
+  PastOrder: the fees of the worker's endings (added 2026-11-26)
+    ✓ gives the delivery to the wallet with the dApps' fee rule: EIP-1559 fields, no gas price, the estimate made with the same fees (10 ms)
+    ✓ gives the leaving to the wallet with the same rule (8 ms)
+  PastOrder: a payout the worker's account did not take (added 2026-11-26)
+    ✓ is shown in an ended order and claimed through Chain to the account, with the fee rule (13 ms)
+    ✕ is claimed to another address the worker names, and not sent when the text is not an address (19 ms)
+    ✓ is not shown when the order keeps nothing (53 ms)
+  PastOrder: "More details" when something else than the wallet or a contract fails
+    ✓ shows and prints a fixed text, not the message of the error (54 ms)
+    ✓ still names a refusal in the wallet (53 ms)
+  PastOrder: pickup keys of another deployment
+    ✓ does not open order 7 with the key kept for order 7 of another chain or under the old name (13 ms)
+    ✓ follows the wallet's network: the key kept on the chain the wallet is on now is the one used (9 ms)
+
+  ● PastOrder: a payout the worker's account did not take (added 2026-11-26) › is claimed to another address the worker names, and not sent when the text is not an address
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"
+    Received: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8"
+
+      944 |     fireEvent.click(screen.getByText('Claim my payment'));
+      945 |     await waitFor(() => expect(sentTransactions(rpc)).toHaveLength(1));
+    > 946 |     expect(claims[0][3]).toBe(OTHER);
+          |                          ^
+      947 |   });
+      948 |
+      949 |   it('is not shown when the order keeps nothing', async () => {
+
+      at Object.<anonymous> (src/Components/PastOrder/PastOrder.test.js:946:26)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 48 passed, 49 total
+Snapshots:   0 total
+Time:        7.652 s, estimated 9 s
+Ran all test suites matching /src\/Components\/PastOrder/i.

@@ -1,6 +1,7 @@
 // Customer side of the late release of the delivery details (see pickupSeal.js).
-import { encrypt } from './crypto';
-import { isPickupSecret, pickupKeyFor, sealDetails } from './pickupSeal';
+import { encryptText } from './crypto';
+import { isPickupSecret, pickupKeyFor, sealDetails, OPEN_PICKUP_SECRET } from './pickupSeal';
+import { workerText, detailsText } from './sealedText';
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 
@@ -42,14 +43,25 @@ export const NO_PICKUP_SECRET_WARNING =
   'If you continue, the delivery worker will be able to read your address as soon as it is sent, ' +
   'before they pick up the order.\n\nSend the address anyway?';
 
-// The two strings of Storage.addInformation for a committed worker:
+// The two strings of Storage.addInformation for a committed worker, each of one fixed length
+// (sealedText.js):
 // - first: for the worker's encryption key, with the establishment's id and `s`;
 // - second: the delivery address and the items, sealed for the pickup key of this worker.
-export function sealForWorker(encryptPublicKey, pickupSecret, orderId, workerAddress, restaurantId, deliveryAddress, items) {
+// `lines` are the item lines of the order ({ id, quantity, priceCents }). Throws an error for
+// which isDoesNotFitError is true when the address is too long.
+export function sealForWorker(encryptPublicKey, pickupSecret, orderId, workerAddress, restaurantId, deliveryAddress, lines) {
+  const details = detailsText(deliveryAddress, lines);
   const pickupKey = pickupKeyFor(pickupSecret, orderId, workerAddress);
-  const { s, sealed } = sealDetails(pickupKey, { deliveryAddress: deliveryAddress, items: items });
+  const { s, sealed } = sealDetails(pickupKey, details);
   return {
-    first: encrypt(encryptPublicKey, { restaurantId: restaurantId, s: s }),
+    first: encryptText(encryptPublicKey, workerText(restaurantId, s)),
     second: sealed,
   };
+}
+
+// The two strings when this browser does not hold the pickup secret: the same as sealForWorker
+// with the public OPEN_PICKUP_SECRET (pickupSeal.js), so that they have the lengths and forms of
+// every other order. The worker opens the details as soon as they are sent.
+export function sealForWorkerKeyOnly(encryptPublicKey, orderId, workerAddress, restaurantId, deliveryAddress, lines) {
+  return sealForWorker(encryptPublicKey, OPEN_PICKUP_SECRET, orderId, workerAddress, restaurantId, deliveryAddress, lines);
 }

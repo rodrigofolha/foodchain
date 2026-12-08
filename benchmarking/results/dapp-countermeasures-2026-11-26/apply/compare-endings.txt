@@ -1,0 +1,2 @@
+{"same":905,"differing":1}
+.results.fee.deployGas.storage	489610	489598	-12

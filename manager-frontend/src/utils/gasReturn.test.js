@@ -5,7 +5,8 @@ import {
   GAS_RETURN_WORTH, RATING_RESERVE_GAS,
 } from './gasReturn';
 import { getPaymentNotes, getUnspentBalance, computePaymentLeaf, computePaymentCommitment, NOTE_ADDED_TOPIC } from './zkWithdraw';
-import { getRevenueSummary } from './cashout';
+import { getRevenueSummary, getCashoutState } from './cashout';
+import { recordFunding, totalReturned } from './orderFunding';
 import { deploymentKey } from './deploymentStorage';
 
 const REPUTATION = '0x00000000000000000000000000000000000000f1';
@@ -115,6 +116,10 @@ describe('returning the unused gas money', () => {
     expect(hasPendingGasReturns()).toBe(false);
     // a deposit, not a note received from an order
     expect(getRevenueSummary()).toEqual({ revenueCount: 0, revenueWei: '0' });
+    // counted against the fundings of the orders (added 2026-11-26)
+    expect(totalReturned()).toBe(4n * COST);
+    recordFunding(node.wallet.address, (10n * COST).toString());
+    expect(getCashoutState().fundedWei).toBe((6n * COST).toString());
   });
 
   it('has saved the secrets and the signed transaction before the transaction leaves the browser', async () => {
@@ -151,6 +156,7 @@ describe('returning the unused gas money', () => {
     await send(reverted).catch((e) => e);
     expect(pending()).toEqual([]);
     expect(getPaymentNotes()).toEqual([]);
+    expect(totalReturned()).toBe(0n);
   });
 
   it('keeps the secrets when the outcome is not known, and stores the note once it is in the tree', async () => {
@@ -171,5 +177,7 @@ describe('returning the unused gas money', () => {
     expect(pending()).toEqual([]);
     expect(reconcileGasReturns(tree)).toBe(0);
     expect(getPaymentNotes()).toHaveLength(1);
+    // counted as returned once (added 2026-11-26)
+    expect(totalReturned()).toBe(BigInt(record.amount));
   });
 });

@@ -1,0 +1,74 @@
+Settlement fee, rule B: gas that the sender of each ending pays (in-process Hardhat network, osaka schedule, 2026-11-26T13:47:29.134Z)
+NOTE_GAS 670000; every transaction at a base fee of 1.0 gwei with no tip; S = NOTE_GAS x the price x 3/2 = 1005000 gas at that price, the cap NOTE_GAS x the price = 670000 gas.
+
+| Ending | Sent by | Paper (tag) | Hasher only | Rule B before | Rule B now | Without a commitment, before / now | Paid to the sender for the note, before / now (gas) | Net gas of the sender, before / now | Net less without, before / now | Note at leaf |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| PREPARATION, customer cancels | customer | 970,974 | 690,928 | 708,549 | 707,935 | 95,452 / 94,805 | 613,090 / 613,123 | 95,459 / 94,812 | +7 / +7 | 1 |
+| PREPARATION, establishment cancels | establishment | 956,676 | 676,630 | 684,404 | 683,746 | 95,754 / 95,101 | - / - | 684,404 / 683,746 | - / - | 2 |
+| PREPARATION timeout | customer | 972,979 | 692,933 | 710,554 | 709,934 | 95,378 / 94,725 | 615,169 / 615,202 | 95,385 / 94,732 | +7 / +7 | 3 |
+| PREPARATION timeout, sent by the establishment | establishment | 956,438 | 676,392 | 684,166 | 683,508 | 95,516 / 94,863 | - / - | 684,166 / 683,508 | - / - | 4 |
+| reopened, customer cancels | customer | 958,165 | 678,119 | 695,740 | 695,126 | 97,679 / 97,032 | 598,066 / 598,099 | 97,674 / 97,027 | −5 / −5 | 5 |
+| reopened, establishment cancels | establishment | 960,979 | 680,933 | 688,707 | 688,049 | 97,981 / 97,328 | - / - | 688,707 / 688,049 | - / - | 6 |
+| reopened, timeout | customer | 977,282 | 697,236 | 714,857 | 714,237 | 97,605 / 96,952 | 617,245 / 617,278 | 97,612 / 96,959 | +7 / +7 | 7 |
+| WAITING, customer cancels | customer | 961,815 | 681,769 | 699,390 | 696,572 | 103,396 / 100,545 | 595,987 / 596,020 | 103,403 / 100,552 | +7 / +7 | 8 |
+| WAITING, establishment cancels | establishment | 103,319 | 103,319 | 110,571 | 105,643 | 103,508 / 98,544 | - / - | 110,571 / 105,643 | - / - | - |
+| WAITING timeout | customer | 993,566 | 713,520 | 731,141 | 730,505 | 137,568 / 136,899 | 593,566 / 593,599 | 137,575 / 136,906 | +7 / +7 | 9 |
+| WAITING timeout, sent by the establishment | establishment | 996,192 | 716,146 | 723,920 | 723,246 | 137,706 / 137,037 | - / - | 723,920 / 723,246 | - / - | 10 |
+| WAITING timeout, sent by the worker | worker | 999,160 | 719,114 | 736,735 | 736,099 | 141,083 / 140,414 | 595,645 / 595,678 | 141,090 / 140,421 | +7 / +7 | 11 |
+| WAITING, second worker withdraws | worker | 999,832 | 719,786 | 737,407 | 736,771 | 143,822 / 143,153 | 593,566 / 593,599 | 143,841 / 143,172 | +19 / +19 | 12 |
+| DISPATCHED, worker cancels (leaves after pickup) | worker | 1,000,153 | 720,107 | 737,728 | 737,092 | 142,076 / 141,407 | 595,645 / 595,678 | 142,083 / 141,414 | +7 / +7 | 13 |
+| DISPATCHED timeout | customer | 996,129 | 716,083 | 733,704 | 733,068 | 138,052 / 137,383 | 595,645 / 595,678 | 138,059 / 137,390 | +7 / +7 | 14 |
+| DISPATCHED timeout, sent by the establishment | establishment | 1,017,946 | 737,900 | 745,674 | 745,000 | 138,190 / 137,521 | - / - | 745,674 / 745,000 | - / - | 15 |
+| DISPATCHED timeout, sent by the worker | worker | 995,486 | 715,440 | 733,061 | 732,425 | 141,567 / 140,898 | 591,487 / 591,520 | 141,574 / 140,905 | +7 / +7 | 16 |
+| DISPATCHED, customer cancels | customer | 964,117 | 684,071 | 701,692 | 698,874 | 103,619 / 100,768 | 598,066 / 598,099 | 103,626 / 100,775 | +7 / +7 | 17 |
+| DISPATCHED, establishment cancels | establishment | 103,542 | 103,542 | 110,794 | 105,866 | 103,731 / 98,767 | - / - | 110,794 / 105,866 | - / - | - |
+| contested, against the customer | establishment | 956,080 | 676,034 | 683,808 | 680,930 | 93,073 / 90,200 | - / - | 683,808 / 680,930 | - / - | 18 |
+| contested, against the worker | establishment | 992,807 | 712,761 | 720,535 | 719,839 | 132,221 / 131,530 | - / - | 720,535 / 719,839 | - / - | 19 |
+| delivered | worker | 996,268 | 716,222 | 733,843 | 730,937 | 140,273 / 137,334 | 593,575 / 593,608 | 140,268 / 137,329 | −5 / −5 | 20 |
+| WAITING timeout, worker without a record | customer | 1,012,745 | 732,699 | 750,320 | 749,684 | 154,668 / 153,999 | 595,645 / 595,678 | 154,675 / 154,006 | +7 / +7 | 21 |
+| WAITING, second worker withdraws, worker without a record | worker | 1,019,011 | 738,965 | 756,586 | 755,950 | 160,934 / 160,265 | 595,645 / 595,678 | 160,941 / 160,272 | +7 / +7 | 22 |
+| DISPATCHED, worker cancels, worker without a record | worker | 1,019,332 | 739,286 | 756,907 | 756,271 | 159,176 / 158,507 | 597,724 / 597,757 | 159,183 / 158,514 | +7 / +7 | 23 |
+| DISPATCHED timeout, worker without a record | customer | 1,011,150 | 731,104 | 748,725 | 748,089 | 155,152 / 154,483 | 593,566 / 593,599 | 155,159 / 154,490 | +7 / +7 | 24 |
+| contested, against the worker, worker without a record | establishment | 1,009,907 | 729,861 | 737,635 | 736,939 | 149,309 / 148,618 | - / - | 737,635 / 736,939 | - / - | 25 |
+| delivered, worker without a record | worker | 1,015,459 | 735,413 | 753,034 | 750,128 | 157,373 / 154,434 | 595,654 / 595,687 | 157,380 / 154,441 | +7 / +7 | 26 |
+
+Net gas = gas used - what the sender was paid for the note, in gas at the price. When the establishment sends the ending, the cap (with a note) or S (without one) comes back to its address: its own deposit, so its net gas is the gas used.
+"Net less without": the sender's net gas against the same ending without a payment commitment, in the same build.
+
+Without a payment commitment (no note, no fee), gas used by the ending:
+| Ending | Paper (tag) | Hasher only | Rule B before | Rule B now |
+|---|---:|---:|---:|---:|
+| PREPARATION, customer cancels | 95,150 | 95,150 | 95,452 | 94,805 |
+| PREPARATION, establishment cancels | 95,452 | 95,452 | 95,754 | 95,101 |
+| PREPARATION timeout | 95,076 | 95,076 | 95,378 | 94,725 |
+| PREPARATION timeout, sent by the establishment | 95,214 | 95,214 | 95,516 | 94,863 |
+| reopened, customer cancels | 97,377 | 97,377 | 97,679 | 97,032 |
+| reopened, establishment cancels | 97,679 | 97,679 | 97,981 | 97,328 |
+| reopened, timeout | 97,303 | 97,303 | 97,605 | 96,952 |
+| WAITING, customer cancels | 103,094 | 103,094 | 103,396 | 100,545 |
+| WAITING, establishment cancels | 103,319 | 103,319 | 103,508 | 98,544 |
+| WAITING timeout | 137,266 | 137,266 | 137,568 | 136,899 |
+| WAITING timeout, sent by the establishment | 137,404 | 137,404 | 137,706 | 137,037 |
+| WAITING timeout, sent by the worker | 140,781 | 140,781 | 141,083 | 140,414 |
+| WAITING, second worker withdraws | 143,520 | 143,520 | 143,822 | 143,153 |
+| DISPATCHED, worker cancels (leaves after pickup) | 141,774 | 141,774 | 142,076 | 141,407 |
+| DISPATCHED timeout | 137,750 | 137,750 | 138,052 | 137,383 |
+| DISPATCHED timeout, sent by the establishment | 137,888 | 137,888 | 138,190 | 137,521 |
+| DISPATCHED timeout, sent by the worker | 141,265 | 141,265 | 141,567 | 140,898 |
+| DISPATCHED, customer cancels | 103,317 | 103,317 | 103,619 | 100,768 |
+| DISPATCHED, establishment cancels | 103,542 | 103,542 | 103,731 | 98,767 |
+| contested, against the customer | 92,771 | 92,771 | 93,073 | 90,200 |
+| contested, against the worker | 131,919 | 131,919 | 132,221 | 131,530 |
+| delivered | 139,971 | 139,971 | 140,273 | 137,334 |
+| WAITING timeout, worker without a record | 154,366 | 154,366 | 154,668 | 153,999 |
+| WAITING, second worker withdraws, worker without a record | 160,632 | 160,632 | 160,934 | 160,265 |
+| DISPATCHED, worker cancels, worker without a record | 158,874 | 158,874 | 159,176 | 158,507 |
+| DISPATCHED timeout, worker without a record | 154,850 | 154,850 | 155,152 | 154,483 |
+| contested, against the worker, worker without a record | 149,007 | 149,007 | 149,309 | 148,618 |
+| delivered, worker without a record | 157,071 | 157,071 | 157,373 | 154,434 |
+
+Rule B before: paid to a sender other than the establishment for the note: min 591,487, median 595,645, max 617,245 (18 endings); its net gas less the gas of the same ending without a commitment: min -5, median 7, max 19 (18 endings).
+Rule B now: paid to a sender other than the establishment for the note: min 591,520, median 595,678, max 617,278 (18 endings); its net gas less the gas of the same ending without a commitment: min -5, median 7, max 19 (18 endings).
+prepareOrder (median of 28 orders), tag / hasher / ruleb / fee: with a commitment 137,380 / 137,380 / 138,054 / 115,698; without 117,108 / 117,108 / 117,208 / 95,043.
+Deployment gas of Chain (with the Order implementation), tag / hasher / ruleb / fee: 4049304 / 4049304 / 4236855 / 4433675.
+The first worker's withdrawal in WAITING, which reopens the order (median of 5), tag / hasher / ruleb / fee: 91,977 / 91,977 / 91,977 / 91,977.

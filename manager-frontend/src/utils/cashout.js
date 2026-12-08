@@ -6,7 +6,16 @@
  * after a number of new notes received from orders (one for every order that paid the
  * establishment, in any ending), each withdrawal pays exactly one denomination, and what
  * does not fill a denomination stays in the pool. A fixed amount does not tell which orders it
- * came from; withdrawing the exact revenue does.
+ * came from; withdrawing the exact revenue does. The denomination is the same public amount for
+ * every establishment.
+ *
+ * The float. Accepting an order withdraws from the pool to its one-time address the collateral,
+ * the settlement fee and the gas allowance (orderFunding.js). The collateral comes back inside the
+ * order's revenue note; what is left at the address (gas money, stipend, the returned part of the
+ * fee) may come back as a note of its own (gasReturn.js). The amount that can be cashed out is
+ * therefore the revenue less what the fundings took from the pool and did not bring back, so that
+ * the money deposited to accept orders stays in the pool: it never needs a top-up from the main
+ * wallet that would follow the orders, and what comes back from the addresses can be cashed out.
  *
  *   - planning: pure functions (no storage, no network)
  *   - ledger:   what was already cashed out, in localStorage (per deployment)
@@ -20,7 +29,7 @@ import {
 } from './zkWithdraw';
 
 import { readDeployment, writeDeployment, removeDeployment } from './deploymentStorage';
-import { recordFunding } from './orderFunding';
+import { recordFunding, netFunded } from './orderFunding';
 import { withGasMargin } from './oneTimeSend';
 
 var priceUtils = require('./priceUtils');
@@ -29,8 +38,8 @@ var priceUtils = require('./priceUtils');
 
 // The one place to configure the cash-out. Defaults: the values measured in the paper.
 export const CASHOUT_POLICY = {
-  denominationUsd: 10, // every withdrawal pays exactly this (1 U$ = 10^15 wei, see priceUtils)
-  everyNotes: 5,       // cash out only after this many new notes received from orders
+  denominationUsd: 1000, // every withdrawal pays exactly this, the same for all establishments (1 U$ = 10^15 wei, see priceUtils)
+  everyNotes: 5,         // cash out only after this many new notes received from orders
 };
 
 const CASHOUT_LEDGER_KEY = 'poolCashoutLedger';
@@ -113,15 +122,20 @@ export function planAmounts(unspentNotes, amounts) {
  * @param {Array} unspentNotes - unspent notes of the pool ({ nullifier, amount, ... })
  * @param {Object} policy - { denominationUsd, everyNotes }
  * @param {Object} state - { revenueCount, revenueWei } (notes received from orders so far, see
- *   getRevenueSummary) and the ledger fields { countedNotes, cashedOutWei, open }
+ *   getRevenueSummary), { fundedWei } (what the pool paid to the orders' one-time addresses so far,
+ *   less what they deposited back; it can be below 0) and the ledger fields
+ *   { countedNotes, cashedOutWei, fundedBaseWei, open }
  * @returns {Object} { poolWei, newNotes, due, cashableWei, withdrawals, cashoutWei, leftoverWei }
- *   cashableWei: revenue not cashed out yet (never more than what the pool holds);
+ *   cashableWei: revenue not cashed out yet, less what the fundings of the orders took from the
+ *   pool and did not bring back since the ledger began (fundedWei - fundedBaseWei); never below 0
+ *   and never more than what the pool holds;
  *   withdrawals: how many denominations it fills; leftoverWei: the part that stays in the pool.
  */
 export function cashoutStatus(unspentNotes, policy, state) {
   var denomination = denominationWei(policy);
   var poolWei = sumAmounts(unspentNotes);
-  var cashable = BigInt(state.revenueWei || 0) - BigInt(state.cashedOutWei || 0);
+  var funded = BigInt(state.fundedWei || 0) - BigInt(state.fundedBaseWei || 0);
+  var cashable = BigInt(state.revenueWei || 0) - BigInt(state.cashedOutWei || 0) - funded;
   if (cashable > poolWei) cashable = poolWei;
   if (cashable < 0n) cashable = 0n;
   var newNotes = Math.max(0, Number(state.revenueCount || 0) - Number(state.countedNotes || 0));
@@ -161,12 +175,17 @@ export function planWithdrawAll(unspentNotes) {
 
 // ─── Ledger (localStorage) ───────────────────────────────────────────────────
 
-/** { countedNotes, cashedOutWei, open, withdrawals: [{ amount, txHash, at }] } */
+/**
+ * { countedNotes, cashedOutWei, fundedBaseWei, open, withdrawals: [{ amount, txHash, at }] }
+ * fundedBaseWei: the net fundings (netFunded) already settled when everything was withdrawn (they
+ * no longer count).
+ */
 export function getCashoutLedger() {
   var ledger = readDeployment(CASHOUT_LEDGER_KEY, {});
   return {
     countedNotes: ledger.countedNotes || 0,
     cashedOutWei: ledger.cashedOutWei || '0',
+    fundedBaseWei: ledger.fundedBaseWei || '0',
     open: !!ledger.open,
     withdrawals: ledger.withdrawals || [],
   };
@@ -182,7 +201,8 @@ function saveCashoutLedger(ledger) {
  * the establishment: the payment plus the collateral when it is paid for the items, the
  * collateral alone when only that is returned. Each counts as one note of the cash-out rule
  * and its whole amount as revenue (a concluded order's note holds the collateral too).
- * Deposits, change notes and returned gas money are not revenue.
+ * Deposits, change notes and returned gas money are not revenue (returned gas money is counted
+ * against the fundings instead, see getCashoutState).
  */
 export function getRevenueSummary() {
   var secrets = readDeployment('paymentNoteSecrets', {});
@@ -196,7 +216,7 @@ export function getRevenueSummary() {
 
 /** The `state` argument of cashoutStatus and planCashout, read from localStorage. */
 export function getCashoutState() {
-  return Object.assign(getRevenueSummary(), getCashoutLedger());
+  return Object.assign(getRevenueSummary(), { fundedWei: netFunded().toString() }, getCashoutLedger());
 }
 
 // A withdrawal that was handed to the wallet and is not settled yet. The change note's secrets
@@ -302,9 +322,11 @@ function settleCashout(pending, leafIndex, txHash) {
     ledger.cashedOutWei = (BigInt(ledger.cashedOutWei) + BigInt(pending.withdrawAmount)).toString();
     ledger.withdrawals.push({ amount: pending.withdrawAmount, txHash: txHash || null, at: Date.now() });
     if (pending.all) {
-      // everything left the pool: no revenue is waiting any more
+      // everything left the pool: no revenue is waiting any more, and the fundings so far are
+      // settled (the next orders are funded from new deposits)
       var revenue = getRevenueSummary();
       ledger.cashedOutWei = revenue.revenueWei;
+      ledger.fundedBaseWei = netFunded().toString();
       ledger.countedNotes = revenue.revenueCount;
       ledger.open = false;
     }

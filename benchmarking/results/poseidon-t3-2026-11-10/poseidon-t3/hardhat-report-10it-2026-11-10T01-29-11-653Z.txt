@@ -1,0 +1,313 @@
+====================================================================================================
+FOODCHAIN LOCAL BENCHMARK (Hardhat in-process network) — Privacy vs No-Privacy
+====================================================================================================
+
+SETUP
+| Parameter    | Value                                                                                                                                                                                                       |
+|--------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Network      | Hardhat 2.28.6 in-process, chainId 31337, hardfork osaka                                                                                                                                                    |
+| Solidity     | 0.8.20, optimizer 200 runs, evm target paris                                                                                                                                                                |
+| Hasher       | PoseidonT3: poseidon-solidity 0.0.5, solc 0.8.20, optimizer runs 2^32-1, called at its address (scripts/poseidon-t3)                                                                                        |
+| ZK           | Groth16 (snarkjs 0.7.6); one real proof per cycle (the pool withdrawal), verified on-chain                                                                                                                  |
+| Circuit      | mergeWithdraw(25) circuits/mergeWithdraw_0001.zkey                                                                                                                                                          |
+| Ratings      | Chain.rateOrder(order, worker, score), in the clear: the customer from its wallet, the establishment from the order's stealth wallet                                                                        |
+| Note tree    | depth 25 (Poseidon); 2 notes before cycle 1 (dummy + seed note + 0 warm-up), 32 after the last cycle                                                                                                        |
+| Courier      | new in cycle 1 (no delivery, no rating before)                                                                                                                                                              |
+| Payloads     | makeOrder strings 612 + 508 characters (establishment: {items, k}; customer: items); addInformation strings 492 + 177 characters ({restaurantId, s} for the courier's key; sealed {deliveryAddress, items}) |
+| Iterations   | 10 per variant                                                                                                                                                                                              |
+| Baselines    | (a) contracts_no_privacy, makeOrder string of 113 characters (items and delivery address); (b) the privacy contracts, every mechanism off, the same string                                                  |
+| Order values | total 0.01 ETH, delivery fee 0.001 ETH, pool deposit 0.02 ETH                                                                                                                                               |
+| Gas stipend  | eth_gasPrice x 1600000 x 1.5 (customer-frontend estimateGasStipend)                                                                                                                                         |
+| Withdrawal   | deliveryFee + eth_gasPrice x 3150000 x 1.5 (manager dApp, orderFunding.js)                                                                                                                                  |
+| Gas limits   | one-time address: eth_estimateGas x 1.2 (manager dApp); the other senders: the node's estimate (their dApps send it x 1.25)                                                                                 |
+| Node.js      | v20.20.2 (linux x64)                                                                                                                                                                                        |
+
+Latency of an on-chain operation runs from the start of its client-side preparation (encryption,
+commitments, gas estimation) to the mined receipt. zkProof_mergeWithdraw includes reading the
+NoteAdded logs, rebuilding the tree and fullProve. sealDetails is the customer's part of the late
+release (pickup key, sealing, encryption of the seal value for the courier); openDetails is the
+courier's (reading the Information log, decryption, opening with the pickup key).
+
+DEPLOYMENT GAS
+| Variant    | Contract / tx                         |        Gas |
+|------------|---------------------------------------|------------|
+| privacy    | Poseidon                              |  5,152,862 |
+| privacy    | MergeWithdrawVerifier                 |    450,491 |
+| privacy    | GlobalReputation                      |  3,172,304 |
+| privacy    | Util                                  |    882,183 |
+| privacy    | Storage                               |    489,610 |
+| privacy    | Chain (with the Order implementation) |  4,049,292 |
+| privacy    | GlobalReputation.setChain             |     44,156 |
+| privacy    | Storage.setChain                      |     44,088 |
+| privacy    | StealthAnnouncer                      |    151,293 |
+| privacy    | TOTAL                                 | 14,436,279 |
+| no-privacy | No_Util                               |    882,183 |
+| no-privacy | No_Chain                              |  3,660,265 |
+| no-privacy | TOTAL                                 |  4,542,448 |
+
+TABLE A — Privacy variant, gas per operation (iteration 1 vs iterations 2..10)
+| Operation                 | Gas iter 1 | Gas mean 2..N | SD 2..N |        Min-Max 2..N | Gas mean 1..N | Latency ms (mean) |
+|---------------------------|------------|---------------|---------|---------------------|---------------|-------------------|
+| stealthDerivation         |  off-chain |               |         |                     |               |              11.7 |
+| stealthAnnounce           |     26,233 |        26,245 |       0 |       26,245-26,245 |        26,244 |               2.5 |
+| makeOrder                 |  1,230,393 |     1,213,293 |       0 | 1,213,293-1,213,293 |     1,215,003 |               6.6 |
+| poolDeposit               |    573,257 |       576,721 |   1,962 |     573,245-579,494 |       576,374 |               9.9 |
+| zkProof_mergeWithdraw     |  off-chain |               |         |                     |               |             856.6 |
+| poolWithdraw              |    866,956 |       853,386 |   6,491 |     849,868-871,126 |       854,743 |             145.5 |
+| prepareOrder              |    137,392 |       137,391 |       4 |     137,380-137,392 |       137,391 |               9.1 |
+| confirmIntention          |    230,245 |       230,245 |       0 |     230,245-230,245 |       230,245 |               4.5 |
+| sealDetails               |  off-chain |               |         |                     |               |               2.9 |
+| addInformation            |     60,130 |        60,130 |       0 |       60,130-60,130 |        60,130 |               2.3 |
+| openDetails               |  off-chain |               |         |                     |               |               2.9 |
+| pickupOrder               |     68,770 |        68,776 |       8 |       68,770-68,787 |        68,775 |               8.8 |
+| deliveryOrder             |    731,272 |       721,889 |   8,512 |     714,155-739,588 |       722,828 |              11.5 |
+| rateOrder_client          |     57,957 |        57,957 |       0 |       57,957-57,957 |        57,957 |               2.1 |
+| rateOrder_restaurant      |     57,932 |        57,932 |       0 |       57,932-57,932 |        57,932 |               8.1 |
+| TOTAL on-chain / cycle    |  4,040,537 |     4,003,965 |  10,382 | 3,991,340-4,025,048 |     4,007,622 |            1085.0 |
+| TOTAL without poolDeposit |  3,467,280 |     3,427,244 |   9,451 | 3,418,095-3,445,554 |     3,431,248 |            1075.1 |
+
+TABLE B — Baseline (a): no-privacy contracts, items and delivery address in the clear (113 characters in makeOrder), gas per operation
+| Operation              | Gas iter 1 | Gas mean 2..N | SD 2..N |    Min-Max 2..N | Gas mean 1..N | Latency ms (mean) |
+|------------------------|------------|---------------|---------|-----------------|---------------|-------------------|
+| makeOrder              |    393,194 |       376,094 |       0 | 376,094-376,094 |       377,804 |               2.0 |
+| prepareOrder           |    109,991 |       109,990 |       4 | 109,979-109,991 |       109,990 |               1.6 |
+| confirmIntention       |    106,599 |       106,598 |       4 | 106,587-106,599 |       106,598 |               1.8 |
+| pickupOrder            |     68,434 |        68,438 |      11 |   68,422-68,451 |        68,437 |               2.6 |
+| deliveryOrder          |     98,947 |        98,938 |      11 |   98,918-98,947 |        98,939 |               2.7 |
+| rateOrder_client       |     92,152 |        75,051 |       4 |   75,040-75,052 |        76,761 |               1.7 |
+| rateOrder_restaurant   |     57,966 |        57,965 |       4 |   57,954-57,966 |        57,965 |               1.7 |
+| TOTAL on-chain / cycle |    927,283 |       893,072 |      30 | 892,994-893,100 |       896,493 |              14.2 |
+
+TABLE B2 — Baseline (b): the privacy contracts with every mechanism off (the same plain string, the establishment's own
+account, no stipend, no announcement, payment commitment zero, no pool call, a zero key at confirmIntention, no addInformation)
+| Operation              | Gas iter 1 | Gas mean 2..N | SD 2..N |        Min-Max 2..N | Gas mean 1..N | Latency ms (mean) |
+|------------------------|------------|---------------|---------|---------------------|---------------|-------------------|
+| makeOrder              |    446,785 |       429,685 |       0 |     429,685-429,685 |       431,395 |               3.3 |
+| prepareOrder           |    117,108 |       117,108 |       0 |     117,108-117,108 |       117,108 |               1.8 |
+| confirmIntention       |    189,917 |       189,917 |       0 |     189,917-189,917 |       189,917 |               2.1 |
+| pickupOrder            |     68,770 |        68,776 |       8 |       68,770-68,787 |        68,775 |               1.9 |
+| deliveryOrder          |    157,088 |       139,978 |      10 |     139,959-139,988 |       141,689 |               3.0 |
+| rateOrder_client       |     57,957 |        57,957 |       0 |       57,957-57,957 |        57,957 |               2.1 |
+| rateOrder_restaurant   |     57,932 |        57,932 |       0 |       57,932-57,932 |        57,932 |               2.1 |
+| TOTAL on-chain / cycle |  1,095,557 |     1,061,353 |      13 | 1,061,328-1,061,374 |     1,064,773 |              16.3 |
+
+TABLE C — Overhead of the privacy cycle against baseline (a), per call (gas, mean of iterations 2..10; iteration 1 apart)
+| Operation                 | Privacy 2..N | Baseline 2..N | Overhead 2..N |   Overhead % | Privacy it.1 | Baseline it.1 | Overhead it.1 |
+|---------------------------|--------------|---------------|---------------|--------------|--------------|---------------|---------------|
+| stealthAnnounce           |       26,245 |             - |       +26,245 | privacy only |       26,233 |             - |       +26,233 |
+| makeOrder                 |    1,213,293 |       376,094 |      +837,199 |      +222.6% |    1,230,393 |       393,194 |      +837,199 |
+| poolDeposit               |      576,721 |             - |      +576,721 | privacy only |      573,257 |             - |      +573,257 |
+| poolWithdraw              |      853,386 |             - |      +853,386 | privacy only |      866,956 |             - |      +866,956 |
+| prepareOrder              |      137,391 |       109,990 |       +27,401 |       +24.9% |      137,392 |       109,991 |       +27,401 |
+| confirmIntention          |      230,245 |       106,598 |      +123,647 |      +116.0% |      230,245 |       106,599 |      +123,646 |
+| addInformation            |       60,130 |             - |       +60,130 | privacy only |       60,130 |             - |       +60,130 |
+| pickupOrder               |       68,776 |        68,438 |          +338 |        +0.5% |       68,770 |        68,434 |          +336 |
+| deliveryOrder             |      721,889 |        98,938 |      +622,951 |      +629.6% |      731,272 |        98,947 |      +632,325 |
+| rateOrder_client          |       57,957 |        75,051 |       -17,094 |       -22.8% |       57,957 |        92,152 |       -34,195 |
+| rateOrder_restaurant      |       57,932 |        57,965 |           -33 |        -0.1% |       57,932 |        57,966 |           -34 |
+| TOTAL on-chain / cycle    |    4,003,965 |       893,072 |    +3,110,892 |      +348.3% |    4,040,537 |       927,283 |    +3,113,254 |
+| TOTAL without poolDeposit |    3,427,244 |       893,072 |    +2,534,172 |      +283.8% |    3,467,280 |       927,283 |    +2,539,997 |
+
+TABLE C2 — The privacy cycle against both baselines (gas, mean of iterations 2..10)
+| Operation                              |   Privacy | Baseline (a) | Baseline (b) | (b) - (a) |      Privacy - (a) |      Privacy - (b) |
+|----------------------------------------|-----------|--------------|--------------|-----------|--------------------|--------------------|
+| stealthAnnounce                        |    26,245 |            - |            - |         - |            +26,245 |            +26,245 |
+| makeOrder                              | 1,213,293 |      376,094 |      429,685 |   +53,591 |           +837,199 |           +783,608 |
+| poolDeposit                            |   576,721 |            - |            - |         - |           +576,721 |           +576,721 |
+| poolWithdraw                           |   853,386 |            - |            - |         - |           +853,386 |           +853,386 |
+| prepareOrder                           |   137,391 |      109,990 |      117,108 |    +7,118 |            +27,401 |            +20,283 |
+| confirmIntention                       |   230,245 |      106,598 |      189,917 |   +83,319 |           +123,647 |            +40,328 |
+| addInformation                         |    60,130 |            - |            - |         - |            +60,130 |            +60,130 |
+| pickupOrder                            |    68,776 |       68,438 |       68,776 |      +338 |               +338 |                 +0 |
+| deliveryOrder                          |   721,889 |       98,938 |      139,978 |   +41,040 |           +622,951 |           +581,911 |
+| rateOrder_client                       |    57,957 |       75,051 |       57,957 |   -17,094 |            -17,094 |                 +0 |
+| rateOrder_restaurant                   |    57,932 |       57,965 |       57,932 |       -33 |                -33 |                 +0 |
+| TOTAL on-chain / cycle                 | 4,003,965 |      893,072 |    1,061,353 |  +168,281 | +3,110,892 (4.48x) | +2,942,612 (3.77x) |
+| TOTAL without poolDeposit              | 3,427,244 |      893,072 |    1,061,353 |  +168,281 | +2,534,172 (3.84x) | +2,365,891 (3.23x) |
+| TOTAL, iteration 1                     | 4,040,537 |      927,283 |    1,095,557 |  +168,274 | +3,113,254 (4.36x) | +2,944,980 (3.69x) |
+| TOTAL without poolDeposit, iteration 1 | 3,467,280 |      927,283 |    1,095,557 |  +168,274 | +2,539,997 (3.74x) | +2,371,723 (3.16x) |
+Neither ratio includes the cash-out that turns the establishment's notes into money, nor the fill level of the note tree.
+
+TABLE C3 — Variants of the cycle on the privacy contracts, each from the state before cycle 1 (gas)
+| Variant                                                                         |    Iter 1 | Mean 2..N |        Min-Max 2..N | Without poolDeposit 2..N | vs every mechanism on | vs baseline (b) | Transactions |
+|---------------------------------------------------------------------------------|-----------|-----------|---------------------|--------------------------|-----------------------|-----------------|--------------|
+| privacy cycle again (every mechanism on)                                        | 4,040,573 | 4,003,965 | 3,991,328-4,025,072 |                3,427,244 |                    +0 |      +2,942,612 |           11 |
+| baseline (b): privacy contracts, every mechanism off                            | 1,095,557 | 1,061,353 | 1,061,328-1,061,374 |                1,061,353 |            -2,942,612 |              +0 |            7 |
+| without the one-time address and its stipend                                    | 3,979,413 | 3,942,803 | 3,930,204-3,963,924 |                3,366,083 |               -61,161 |      +2,881,450 |           10 |
+| without the encryption of the order's content (and so without the late release) | 3,191,398 | 3,154,791 | 3,142,189-3,175,873 |                2,578,070 |              -849,174 |      +2,093,438 |           10 |
+| without the late release (details encrypted for the worker's key at once)       | 3,956,756 | 3,920,142 | 3,907,487-3,941,255 |                3,343,423 |               -83,822 |      +2,858,789 |           11 |
+| without the pool (no funding from it, no payment commitment)                    | 2,026,856 | 1,992,663 | 1,992,639-1,992,685 |                1,992,663 |            -2,011,302 |        +931,310 |           10 |
+| without the funding from the pool (payment commitment kept)                     | 2,621,336 | 2,593,004 | 2,587,100-2,608,394 |                2,593,004 |            -1,410,960 |      +1,531,651 |           10 |
+| without the payment commitment (funding from the pool kept)                     | 3,446,045 | 3,401,814 | 3,394,733-3,420,209 |                2,826,942 |              -602,151 |      +2,340,461 |           11 |
+| only the one-time address and its stipend                                       | 1,177,693 | 1,143,494 | 1,143,469-1,143,522 |                1,143,494 |            -2,860,470 |         +82,141 |            9 |
+| only the encryption of the order's content, with the late release               | 1,944,720 | 1,910,516 | 1,910,491-1,910,537 |                1,910,516 |            -2,093,449 |        +849,163 |            8 |
+| only the pool (funding and payment commitment)                                  | 3,130,214 | 3,093,638 | 3,081,041-3,114,713 |                2,516,918 |              -910,327 |      +2,032,285 |            9 |
+| only the payment commitment                                                     | 1,690,025 | 1,661,700 | 1,655,825-1,677,083 |                1,661,700 |            -2,342,265 |        +600,347 |            7 |
+| baseline (b) without the zone                                                   | 1,092,700 | 1,058,496 | 1,058,471-1,058,517 |                1,058,496 |            -2,945,469 |          -2,857 |            7 |
+| baseline (b) with the plain string stored twice                                 | 1,206,432 | 1,172,228 | 1,172,203-1,172,249 |                1,172,228 |            -2,831,737 |        +110,875 |            7 |
+A mechanism's overhead is read twice: what the cycle loses when only it is switched off, and what baseline (b) gains
+when only it is switched on. The two differ where mechanisms interact. Without the pool's funding a one-time address
+is funded by a plain transfer from the establishment's wallet (fundTransfer), which no dApp does.
+
+TABLE D — Off-chain operations (ms)
+| Operation             |  Mean | Median |    SD |   Min |    Max |
+|-----------------------|-------|--------|-------|-------|--------|
+| stealthDerivation     |  11.7 |    9.3 |   7.6 |   8.0 |   34.4 |
+| zkProof_mergeWithdraw | 856.6 |  750.7 | 331.1 | 715.1 | 1847.5 |
+| sealDetails           |   2.9 |    2.0 |   2.6 |   1.8 |   10.8 |
+| openDetails           |   2.9 |    2.9 |   0.1 |   2.7 |    3.3 |
+| Part of the proof step                               | Iter 1 | Mean 2..10 |   Min |   Max |
+|------------------------------------------------------|--------|------------|-------|-------|
+| zkProof_mergeWithdraw: logs and tree                 |    5.1 |        8.6 |   5.8 |  12.1 |
+| zkProof_mergeWithdraw: witness and proof (fullProve) | 1841.2 |      736.8 | 707.3 | 771.7 |
+Iteration 1 includes the first use of the circuit files and of the prover's threads in the process.
+
+TABLE D2 — Leaf index of each note the cycles added, with the gas of the call
+| Iter | Operation     | Leaf index | 1 bits |     Gas |
+|------|---------------|------------|--------|---------|
+|    1 | poolDeposit   |          2 |      1 | 573,257 |
+|    1 | poolWithdraw  |          3 |      2 | 866,956 |
+|    1 | deliveryOrder |          4 |      1 | 731,272 |
+|    2 | poolDeposit   |          5 |      2 | 575,336 |
+|    2 | poolWithdraw  |          6 |      2 | 849,880 |
+|    2 | deliveryOrder |          7 |      3 | 735,430 |
+|    3 | poolDeposit   |          8 |      1 | 573,245 |
+|    3 | poolWithdraw  |          9 |      2 | 849,880 |
+|    3 | deliveryOrder |         10 |      2 | 716,251 |
+|    4 | poolDeposit   |         11 |      3 | 577,415 |
+|    4 | poolWithdraw  |         12 |      2 | 849,868 |
+|    4 | deliveryOrder |         13 |      3 | 718,318 |
+|    5 | poolDeposit   |         14 |      3 | 577,415 |
+|    5 | poolWithdraw  |         15 |      4 | 871,126 |
+|    5 | deliveryOrder |         16 |      1 | 714,155 |
+|    6 | poolDeposit   |         17 |      2 | 575,336 |
+|    6 | poolWithdraw  |         18 |      2 | 849,880 |
+|    6 | deliveryOrder |         19 |      3 | 718,330 |
+|    7 | poolDeposit   |         20 |      2 | 575,336 |
+|    7 | poolWithdraw  |         21 |      3 | 851,923 |
+|    7 | deliveryOrder |         22 |      3 | 718,313 |
+|    8 | poolDeposit   |         23 |      4 | 579,494 |
+|    8 | poolWithdraw  |         24 |      2 | 849,880 |
+|    8 | deliveryOrder |         25 |      3 | 718,318 |
+|    9 | poolDeposit   |         26 |      3 | 577,415 |
+|    9 | poolWithdraw  |         27 |      4 | 854,038 |
+|    9 | deliveryOrder |         28 |      3 | 718,301 |
+|   10 | poolDeposit   |         29 |      4 | 579,494 |
+|   10 | poolWithdraw  |         30 |      4 | 854,002 |
+|   10 | deliveryOrder |         31 |      5 | 739,588 |
+
+TABLE E — Stealth wallet gas stipend (paid by makeOrder, spent first on the pool withdrawal)
+| Iter | gasPrice@order (gwei) |   Stipend (ETH) | Withdraw upfront (ETH) | Stipend / upfront | Withdraw gasUsed | Upfront ethers-v5 1559 (ETH) | Covers v5? | Stealth gas (4 tx) | Stealth final bal. (ETH) |
+|------|-----------------------|-----------------|------------------------|-------------------|------------------|------------------------------|------------|--------------------|--------------------------|
+|    1 |           1.169162044 | 0.0028059889056 |   0.001177395352076457 |             2.383 |          866,956 |         0.001872129121521246 |        yes |          1,131,050 |     0.006879842322588574 |
+|    2 |           1.039694641 | 0.0024952671384 |   0.001052140636451242 |             2.372 |          849,880 |         0.001602600262108066 |        yes |          1,113,991 |      0.00621940317523491 |
+|    3 |           1.009313298 | 0.0024223519152 |   0.001028192214149919 |             2.356 |          849,880 |         0.001548010736724738 |        yes |          1,113,974 |     0.006059920010846432 |
+|    4 |           1.002184901 | 0.0024052437624 |   0.001022559260227722 |             2.352 |          849,868 |         0.001535181300184116 |        yes |          1,113,979 |     0.006022491667387566 |
+|    5 |           1.000512596 | 0.0024012302304 |    0.00104678616450132 |             2.294 |          871,126 |         0.001570502064024072 |        yes |          1,135,208 |      0.00599247470401531 |
+|    6 |           1.000120271 | 0.0024002886504 |   0.001020945805411519 |             2.351 |          849,880 |         0.001531492605989892 |        yes |          1,113,974 |     0.006011657418231518 |
+|    7 |           1.000028218 | 0.0024000677232 |    0.00102332729781595 |             2.345 |          851,923 |          0.00153500832551274 |        yes |          1,116,034 |     0.006009114102384786 |
+|    8 |           1.000006623 | 0.0024000158952 |   0.001020856221652865 |             2.351 |          849,880 |         0.001531288401080958 |        yes |          1,113,974 |     0.006011060773918102 |
+|    9 |           1.000001556 | 0.0024000037344 |   0.001025848234093941 |             2.340 |          854,038 |          0.00153877331082078 |        yes |          1,118,132 |     0.006006876169299044 |
+|   10 |           1.000000368 | 0.0024000008832 |    0.00102580229235357 |             2.340 |          854,002 |         0.001538703664719696 |        yes |          1,118,096 |      0.00600690593372266 |
+Withdraw upfront = gasLimit x gasPrice of the legacy transaction this script sends (the price the
+stipend formula uses). 'Upfront ethers-v5 1559' = gasLimit x (2 x baseFee + 1.5 gwei), what an
+ethers v5 wallet (manager dApp) commits when it fills EIP-1559 fees itself.
+
+TABLE F — Transactions of the one-time address: gas used and the gas limit sent (eth_estimateGas x 1.2, as the manager dApp)
+| Operation            | Max gasUsed | Its gas limit | Smallest limit / gasUsed | Largest limit x gas price (ETH) |
+|----------------------|-------------|---------------|--------------------------|---------------------------------|
+| poolWithdraw         |     871,126 |     1,046,372 |                    1.201 |            0.001177395352076457 |
+| prepareOrder         |     137,392 |       168,735 |                    1.228 |            0.000188101116020685 |
+| pickupOrder          |      68,787 |        83,834 |                    1.219 |            0.000090270392448681 |
+| rateOrder_restaurant |      57,932 |        70,605 |                    1.219 |            0.000074264124247425 |
+No dApp sends a fixed gas limit: the customer's and the worker's send the node's estimate x 1.25, the manager's x 1.2.
+
+TABLE G — Cash-out withdrawals of one denomination (0.01 ETH), after the cycles, not in the CSV
+| Notes to choose from           | Inputs           | Withdraw gasUsed | Gas limit (estimate x 1.2) | vs poolWithdraw mean 2..N | Proof ms |
+|--------------------------------|------------------|------------------|----------------------------|---------------------------|----------|
+| all unspent notes (the policy) | one note + dummy |          827,462 |                    993,924 |                     -3.0% |    784.4 |
+| revenue notes only             | two notes        |          851,923 |                  1,023,304 |                     -0.2% |    832.7 |
+The establishment's own wallet sends each withdrawal and receives it (manager dApp, cashout.js). With
+one input the second is the dummy note (note index 0), whose nullifier hash is never marked spent.
+
+TABLE H — Paths that are not in a normal cycle (gas per call; run 1: workers without a record, run 2: the same workers again)
+| Path        | Call                                                          | Gas run 1 | Gas run 2 |
+|-------------|---------------------------------------------------------------|-----------|-----------|
+| leaving     | stealthAnnounce                                               |    26,233 |    26,245 |
+| leaving     | makeOrder                                                     | 1,213,293 | 1,213,293 |
+| leaving     | prepareOrder                                                  |   137,392 |   137,380 |
+| leaving     | confirmIntention_first                                        |   230,245 |   230,245 |
+| leaving     | addInformation_first                                          |    60,130 |    60,130 |
+| leaving     | leave_beforePickup (first worker's cancelOrder in WAITING)    |   111,877 |    94,777 |
+| leaving     | rateOrder_restaurant, worker who left before pickup           |    58,487 |    58,487 |
+| leaving     | confirmIntention_second                                       |   139,936 |   139,936 |
+| leaving     | addInformation_second                                         |    60,141 |    60,141 |
+| leaving     | pickupOrder_second                                            |    68,775 |    68,770 |
+| leaving     | deliveryOrder_second                                          |   731,255 |   716,234 |
+| leaving     | rateOrder_client, second worker                               |    57,957 |    57,957 |
+| leaving     | rateOrder_restaurant, second worker                           |    57,932 |    57,932 |
+| replacement | stealthAnnounce                                               |    26,245 |    26,245 |
+| replacement | makeOrder                                                     | 1,213,293 | 1,213,293 |
+| replacement | prepareOrder                                                  |   137,380 |   137,392 |
+| replacement | confirmIntention_first                                        |   230,245 |   230,245 |
+| replacement | addInformation_first                                          |    60,130 |    60,130 |
+| replacement | replacement (callSecondDeliveryman)                           |   100,617 |    83,517 |
+| replacement | rateOrder_restaurant, replaced worker                         |    58,487 |    58,487 |
+| replacement | confirmIntention_second                                       |   139,936 |   139,936 |
+| replacement | addInformation_second                                         |    60,141 |    60,141 |
+| replacement | pickupOrder_second                                            |    68,775 |    68,770 |
+| replacement | leave_afterPickup (second worker's cancelOrder in DISPATCHED) |   737,608 |   722,587 |
+| replacement | rateOrder_client, worker who left after pickup                |    58,512 |    58,512 |
+| replacement | rateOrder_restaurant, worker who left after pickup            |    58,487 |    58,487 |
+| leaving     | TOTAL of the path                                             | 2,953,653 | 2,921,527 |
+| replacement | TOTAL of the path                                             | 2,949,856 | 2,917,742 |
+leaving: the first worker gives up before pickup, the order is offered again, a second worker concludes.
+replacement: the establishment replaces the first worker; the second picks up and then gives up. That leaving ends
+the order and returns the establishment's collateral as a note in the pool (leaves 33, 35).
+Both use a fresh stealth address and a payment commitment, as the cycle; no pool deposit or withdrawal
+(the deployer funds the stealth wallet directly, which is not what the dApp does).
+
+TABLE I — Every ending, without a payment commitment (one order) and with one (3 orders; median, range)
+| Ending                                                    | Sent by          | Establishment gets | Gas without | Gas with (median) |           Range | Note at leaves | Lowest limit without | Lowest limit with | Limit / gas |
+|-----------------------------------------------------------|------------------|--------------------|-------------|-------------------|-----------------|----------------|----------------------|-------------------|-------------|
+| ORDERED, customer cancels                                 | customer         | 0                  |     101,959 |           101,959 | 101,959-101,959 |              - |              111,150 |           111,150 |       1.090 |
+| ORDERED, establishment refuses                            | one-time address | 0                  |     104,780 |           104,780 | 104,780-104,780 |              - |              114,062 |           114,062 |       1.089 |
+| PREPARATION, customer cancels                             | customer         | T+F                |      95,138 |     677,986, note | 675,907-680,065 |       38 39 40 |              109,086 |           717,275 |       1.058 |
+| PREPARATION, establishment cancels                        | one-time address | F                  |      95,452 |     680,788, note | 680,788-682,855 |       41 42 43 |              109,409 |           720,166 |       1.058 |
+| PREPARATION timeout                                       | customer         | F                  |      95,076 |     679,991, note | 677,912-679,991 |       44 45 46 |              109,021 |           717,199 |       1.058 |
+| reopened, customer cancels                                | customer         | T+F                |      97,377 |     680,210, note | 678,131-684,368 |       47 48 49 |              111,396 |           723,929 |       1.058 |
+| reopened, establishment cancels                           | one-time address | F                  |      97,679 |     683,012, note | 683,012-685,091 |       50 51 52 |              111,708 |           722,462 |       1.058 |
+| reopened, timeout                                         | customer         | F                  |      97,303 |     682,215, note | 682,215-684,294 |       53 54 55 |              111,320 |           721,674 |       1.058 |
+| WAITING, customer cancels                                 | customer         | T+F                |     103,094 |     688,006, note | 685,927-688,006 |       56 57 58 |              112,390 |           713,873 |       1.041 |
+| WAITING, establishment cancels                            | one-time address | 0                  |     103,319 |           103,319 | 103,319-103,319 |              - |              112,622 |           112,622 |       1.090 |
+| WAITING timeout                                           | customer         | F                  |     137,266 |     719,757, note | 717,678-719,757 |       59 60 61 |              152,562 |           760,451 |       1.057 |
+| WAITING, second worker withdraws                          | worker           | F                  |     143,532 |     726,023, note | 717,707-745,202 |       62 63 64 |              159,029 |           766,917 |       1.056 |
+| DISPATCHED, worker cancels (leaves after pickup)          | worker           | F                  |     141,774 |     718,028, note | 718,028-720,107 |       65 66 67 |              157,214 |           758,564 |       1.056 |
+| DISPATCHED timeout                                        | customer         | F                  |     137,750 |     716,083, note | 714,004-716,083 |       68 69 70 |              153,061 |           754,411 |       1.057 |
+| DISPATCHED, customer cancels                              | customer         | T+F                |     103,317 |     686,150, note | 684,059-688,229 |       71 72 73 |              112,620 |           716,248 |       1.041 |
+| DISPATCHED, establishment cancels                         | one-time address | 0                  |     103,542 |           103,542 | 103,542-103,542 |              - |              112,852 |           112,852 |       1.090 |
+| contested, against the customer                           | one-time address | T+F                |      92,783 |     678,125, note | 678,125-680,204 |       74 75 76 |              101,734 |           705,806 |       1.041 |
+| contested, against the worker                             | one-time address | F                  |     131,907 |     714,840, note | 714,840-716,919 |       77 78 79 |              147,017 |           755,328 |       1.057 |
+| delivered                                                 | worker           | T+F                |     139,971 |     718,313, note | 716,251-718,313 |       80 81 82 |              150,386 |           745,106 |       1.040 |
+| WAITING timeout, worker without a record                  | customer         | F                  |     154,366 |     734,766, note | 732,699-734,778 |       83 84 85 |              170,209 |           775,918 |       1.056 |
+| WAITING, second worker withdraws, worker without a record | worker           | F                  |     160,632 |     741,044, note | 738,965-743,123 |       86 87 88 |              176,675 |           782,385 |       1.056 |
+| DISPATCHED, worker cancels, worker without a record       | worker           | F                  |     158,874 |     739,286, note | 739,286-741,365 |       89 90 91 |              174,861 |           780,570 |       1.056 |
+| DISPATCHED timeout, worker without a record               | customer         | F                  |     154,850 |     737,341, note | 735,262-737,341 |       92 93 94 |              170,708 |           776,418 |       1.056 |
+| contested, against the worker, worker without a record    | one-time address | F                  |     149,019 |     729,861, note | 727,782-736,098 |       95 96 97 |              164,676 |           777,333 |       1.056 |
+| delivered, worker without a record                        | worker           | T+F                |     157,071 |     735,430, note | 735,413-737,497 |      98 99 100 |              168,034 |           764,882 |       1.040 |
+T = food total less the stipend, F = fee = collateral. Every order has a fresh one-time address with a stipend, funded by
+the deployer; workers have a record unless the row says otherwise. With a commitment, whatever the order pays its
+establishment is a note in the pool, inserted by the ending's transaction; without, a transfer. An order in ORDERED has no
+commitment yet. The lowest limit is found by bisection for the order without a commitment and the first one with.
+
+NOTES
+- Each privacy cycle inserts 3 notes into the note tree (pool deposit, change note, revenue note).
+- Whatever an order with a payment commitment pays its establishment, in any ending, is a note in the pool.
+- Baseline (a) pays its parties by transfers in the transaction that ends the order, as baseline (b) does.
+- Every past root stays valid (mapping, O(1)). Each insertion records its new root in a mapping slot
+  that was never written (zero -> non-zero SSTORE) and writes one filled-subtree slot.
+- Iteration 1 is the first cycle of a new worker. It also pays first writes that later cycles do
+  not: Chain.lastOrder, the courier's record (deliveries, ratings), and tree levels whose
+  filled-subtree slot is still empty.
+- The customer's two strings for the courier are emitted by Storage (event Information) and not stored.
+- One order per cycle uses a fresh stealth account; the stipend transfer always creates it.

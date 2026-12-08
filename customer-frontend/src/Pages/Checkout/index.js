@@ -12,14 +12,18 @@ import Cash from '../../assets/cash.png';
 
 import { useWeb3 } from '../../services/getWeb3';
 import { Button, CircularProgress } from '@material-ui/core';
-import { encrypt, getEncryptionPublicKey } from '../../utils/crypto';
+import { encryptText, getEncryptionPublicKey } from '../../utils/crypto';
 import { REPUTATION_ADDRESS, STEALTH_ADDRESS, STEALTH_ABI } from '../../services/config';
 import { parseContractError, errorText } from '../../utils/contractErrors';
 import { deriveStealthAddress, estimateGasStipend } from '../../utils/stealth';
 import { newPickupSecret } from '../../utils/pickupSeal';
 import { loadRestaurantInfo } from '../../utils/restaurantInfo';
 import { withEstimatedGas } from '../../utils/txGas';
+import { feeOptions } from '../../utils/txFees';
 import { loadDeployment } from '../../utils/deploymentStorage';
+import { orderText } from '../../utils/sealedText';
+import { GRID_USD, chainGridWei, chainAcceptsGrid } from '../../utils/orderGrid';
+import { orderPlan, formatCents, basketItemNames } from '../../utils/basketOrder';
 import {
   resolvePlacedOrder, saveOrderSecrets, hasOrderSecrets, saveOrderRestaurantInfo,
   savePendingOrder, removePendingOrder,
@@ -71,6 +75,15 @@ export default function Checkout({ history }) {
   }
 
   async function makeOrder(content) {
+    // The item lines and the total on the grid, before the wallet is asked anything: an order
+    // that does not fit the fixed size of the sealed order, or whose total rounds to 0, is refused
+    let plan;
+    try {
+      plan = orderPlan(items);
+    } catch (err) {
+      alert(err.message + ' The order was not placed.');
+      return;
+    }
     try {
       const accounts = await window.ethereum.request({method:'eth_requestAccounts'});
       setAccount(accounts[0]);
@@ -83,12 +96,18 @@ export default function Checkout({ history }) {
       // The pickup secret is kept for this chain and Chain contract
       await loadDeployment(web3);
 
-      let preparedItem = items.map(item => {return {'name': item.name, 'quantity': 1, 'price': parseInt(item.price)}});
+      // The deployed Chain must accept totals on this dApp's grid
+      if (!chainAcceptsGrid(await chainGridWei(web3, chain.options.address))) {
+        throw new Error('The order totals of this deployment are on another grid than this app\'s (U$ ' + GRID_USD.toFixed(2) + '). The order was not placed.');
+      }
+
       // Pickup secret: the establishment derives from it the key that releases the
       // delivery address to the worker at pickup.
       const pickupSecret = newPickupSecret();
-      let restaurant_items = encrypt(restaurant.public_key, { items: preparedItem, k: pickupSecret });
-      let client_items = encrypt(encryptPublicKey, preparedItem);
+      // The item lines (menu id, quantity, unit price), sealed in one fixed length for the
+      // establishment (with the pickup secret) and for the customer (without it)
+      let restaurant_items = encryptText(restaurant.public_key, orderText({ restaurantId: restaurant.id, pickupSecret: pickupSecret, lines: plan.lines }));
+      let client_items = encryptText(encryptPublicKey, orderText({ restaurantId: restaurant.id, pickupSecret: null, lines: plan.lines }));
 
       console.log('[Checkout] Chain contract:', chain.options.address);
       console.log('[Checkout] REPUTATION_ADDRESS:', REPUTATION_ADDRESS);
@@ -112,15 +131,16 @@ export default function Checkout({ history }) {
         stealth.ephemeralPubKey,
         stealth.viewTag
       );
-      await announce.send(await withEstimatedGas(announce, { from: accounts[0] }));
+      await announce.send(await withEstimatedGas(announce, Object.assign({ from: accounts[0] }, await feeOptions(web3))));
 
       // Estimate gas stipend for stealth address operations
       // Kept as a decimal string: wei amounts above 2^53 overflow a JS Number
       var gasStipend = (await estimateGasStipend(web3)).toString();
 
-      // Scale prices: 1 U$ = 10^15 wei (0.001 ETH)
+      // Scale prices: 1 U$ = 10^15 wei (0.001 ETH). The total is the item total rounded to
+      // the public grid, as shown to the customer.
       var scaledDeliveryFee = priceUtils.dollarsToWei(deliveryFee);
-      var scaledTotal = priceUtils.dollarsToWei(parseFloat(total) - deliveryFee);
+      var scaledTotal = plan.totalWei;
       // Chain.makeOrder takes the stipend out of the establishment's total, so the
       // customer pays only items + delivery fee.
       if (BigInt(gasStipend) > BigInt(scaledTotal)) {
@@ -143,7 +163,9 @@ export default function Checkout({ history }) {
         gasStipend,
         zone
       );
-      const orderOptions = await withEstimatedGas(order, { from: accounts[0], value: orderTotal });
+      // The value is the price and the fee exactly (Chain refuses any other value); the fees are the
+      // dApps' rule (utils/txFees.js)
+      const orderOptions = await withEstimatedGas(order, Object.assign({ from: accounts[0], value: orderTotal }, await feeOptions(web3)));
 
       // Keep the pickup secret before the order is sent, under its stealth address: if
       // this tab is closed during the wait, or the order is mined late, the orders page
@@ -154,6 +176,8 @@ export default function Checkout({ history }) {
         id: restaurant.id,
         name: restaurant.restaurant_name || restaurant.name || '',
         address: restaurant.restaurant_address || restaurant.address || '',
+        // the names of the items, for the order's page (it then asks the API for no menu)
+        items: basketItemNames(items),
       };
       if (!savePendingOrder(stealthAddr, secrets, restaurantInfo)) {
         throw new Error('This browser could not keep the pickup secret of the order. The order was not placed.');
@@ -208,6 +232,16 @@ export default function Checkout({ history }) {
     .map(item => parseFloat(item.price))
     .reduce((acc, curr) => acc + curr, 0)
     .toFixed(2);
+  // The total on the grid and the difference, shown before payment
+  let grid = null;
+  let gridError = null;
+  if (items.length > 0) {
+    try {
+      grid = orderPlan(items);
+    } catch (err) {
+      gridError = err.message;
+    }
+  }
 
   let smallorder = true;
   // subtotal < 15.00 ? smallorder = false : smallorder = true;  
@@ -221,7 +255,8 @@ export default function Checkout({ history }) {
     distanceKm = deliveryFeeUtils.haversineDistance(restaurant.latitude, restaurant.longitude, customerLat, customerLng);
     deliveryFee = deliveryFeeUtils.calculateDeliveryFee(distanceKm);
   }
-  var total = (parseFloat(serviceFee) + parseFloat(subtotal) + deliveryFee).toFixed(2);
+  // What the customer pays: the rounded total of the items and the delivery fee
+  var total = (parseFloat(serviceFee) + (grid ? grid.roundedCents / 100 : parseFloat(subtotal)) + deliveryFee).toFixed(2);
   // if (smallorder === true) {
   //   total += 3.00;
   // }
@@ -298,6 +333,19 @@ export default function Checkout({ history }) {
                 <h3>Subtotal &middot; <span>{items.length} item</span></h3>
                 <h3>U${subtotal}</h3>
               </div>
+
+              {grid ? (
+                <div className="receipt-item" data-testid="grid-total">
+                  <p>Rounded to a multiple of U${GRID_USD.toFixed(2)} ({grid.shiftCents === 0 ? 'no difference' : 'difference U$' + formatCents(grid.shiftCents, true)})</p>
+                  <h3>U${formatCents(grid.roundedCents)}</h3>
+                </div>
+              ) : null}
+              {gridError ? <p data-testid="grid-error">{gridError}</p> : null}
+              <p style={{fontSize: '12px', color: '#666'}}>
+                Order totals are public. Every order total is rounded to the nearest multiple of U${GRID_USD.toFixed(2)},
+                so that it does not tell which establishment received the order; the difference goes to, or comes from,
+                the establishment.
+              </p>
 
               <div className="fees">
                 <h3>Fees</h3>

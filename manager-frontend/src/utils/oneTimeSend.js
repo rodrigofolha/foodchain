@@ -106,7 +106,8 @@ function shortOfGasError(balance, gasLimit, gasPrice, value) {
  * @param {Object} contract - ethers v5 Contract connected to the one-time wallet
  * @param {string} method
  * @param {Array} args
- * @param {Object} [options] - { value } in wei
+ * @param {Object} [options] - { value, gasPrice } in wei: the gas price is the node's of now unless
+ *   it is given (prepareOrder sends the price its settlement fee was sized for)
  * @returns {Promise<Object>} overrides for the call: { gasLimit, gasPrice[, value] } (strings)
  * @throws an error for which isShortOfGasError or isEstimateError is true; nothing was sent
  */
@@ -125,7 +126,9 @@ export async function oneTimeOverrides(contract, method, args, options) {
     throw estimateError(err);
   }
   var gasLimit = withGasMargin(estimate.toString());
-  var gasPrice = BigInt((await provider.getGasPrice()).toString());
+  var gasPrice = options && options.gasPrice !== undefined
+    ? BigInt(String(options.gasPrice))
+    : BigInt((await provider.getGasPrice()).toString());
   balance = BigInt((await provider.getBalance(from)).toString());
   if (upfrontCost(balance, gasLimit, gasPrice, value).missing > 0n) throw shortOfGasError(balance, gasLimit, gasPrice, value);
 

@@ -1,5 +1,6 @@
-import { pickupSecretOf, isCommittedWorker, committedWorkerNow, committedWorkerAndKey, sealForWorker, NO_PICKUP_SECRET_WARNING } from './lateRelease';
-import { pickupKeyFor, openDetails, isSealed, parseWorkerPayload } from './pickupSeal';
+import { pickupSecretOf, isCommittedWorker, committedWorkerNow, committedWorkerAndKey, sealForWorker, sealForWorkerKeyOnly, NO_PICKUP_SECRET_WARNING } from './lateRelease';
+import { pickupKeyFor, openDetails, isSealed, parseWorkerPayload, openPickupKeyFor } from './pickupSeal';
+import { walletCiphertext, isCompactSealed, readOrderText, readWorkerText, MAX_ORDER_LINES } from './sealedText';
 
 const sigUtil = require('eth-sig-util');
 
@@ -11,13 +12,17 @@ const K = 'AAECAwQFBgcICQoLDA0ODw';
 const WORKER_1 = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 const WORKER_2 = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC';
 const ADDRESS = 'Rua São João, 100, apto 3';
-const ITEMS = [{ name: 'Pão de queijo', quantity: 1, price: 7 }];
+// The item lines of the order (changed 2026-11-26: menu id, quantity and unit price in cents)
+const ITEMS = [{ id: 3, quantity: 1, priceCents: 700 }];
 
-// What MetaMask's eth_decrypt does with the first string.
-function workerDecrypt(hex) {
+// What MetaMask's eth_decrypt does with the first string (given as decrypt gives it: the hex of
+// the JSON envelope)
+function workerDecrypt(text) {
+  const hex = walletCiphertext(text);
   const json = Buffer.from(hex.slice(2), 'hex').toString('utf8');
   return sigUtil.decrypt(JSON.parse(json), WORKER_PRIVATE_KEY);
 }
+const sOf = (text) => parseWorkerPayload(workerDecrypt(text)).s;
 
 describe('isCommittedWorker', () => {
   it('accepts an address and rejects the zero address and other values', () => {
@@ -71,7 +76,7 @@ describe('committedWorkerNow', () => {
   it('seals for the worker read now, not for the one the page loaded', () => {
     // the page was loaded with WORKER_1; WORKER_2 committed meanwhile
     const strings = sealForWorker(WORKER_ENCRYPTION_KEY, K, '7', WORKER_2, 12, ADDRESS, ITEMS);
-    const s = JSON.parse(workerDecrypt(strings.first)).s;
+    const s = sOf(strings.first);
     expect(openDetails(pickupKeyFor(K, 7, WORKER_2), s, strings.second)).toEqual({ deliveryAddress: ADDRESS, items: ITEMS });
     expect(() => openDetails(pickupKeyFor(K, 7, WORKER_1), s, strings.second)).toThrow('PICKUP_KEY_MISMATCH');
   });
@@ -152,18 +157,17 @@ describe('NO_PICKUP_SECRET_WARNING', () => {
 describe('sealForWorker', () => {
   const strings = sealForWorker(WORKER_ENCRYPTION_KEY, K, '7', WORKER_1, 12, ADDRESS, ITEMS);
 
-  it('writes the first string in the existing format, without the address or the items', () => {
-    expect(strings.first).toMatch(/^0x[0-9a-f]+$/);
-    const wrapper = JSON.parse(Buffer.from(strings.first.slice(2), 'hex').toString('utf8'));
+  it('writes the first string for the worker\'s key, without the address or the items (compact form, changed 2026-11-26)', () => {
+    expect(isCompactSealed(strings.first)).toBe(true);
+    const wrapper = JSON.parse(Buffer.from(walletCiphertext(strings.first).slice(2), 'hex').toString('utf8'));
     expect(wrapper.version).toBe('x25519-xsalsa20-poly1305');
 
     const plaintext = workerDecrypt(strings.first);
-    const payload = JSON.parse(plaintext);
+    const payload = parseWorkerPayload(plaintext);
     expect(Object.keys(payload).sort()).toEqual(['restaurantId', 's']);
     expect(payload.restaurantId).toBe(12);
     expect(plaintext).not.toContain('Rua');
-    expect(plaintext).not.toContain('queijo');
-    expect(parseWorkerPayload(plaintext)).toEqual({ restaurantId: 12, s: payload.s });
+    expect(readWorkerText(plaintext)).toEqual({ restaurantId: 12, s: payload.s });
   });
 
   it('writes the second string sealed, not wrapped for the worker', () => {
@@ -172,7 +176,7 @@ describe('sealForWorker', () => {
   });
 
   it('opens only with s and the pickup key of this worker and order', () => {
-    const s = JSON.parse(workerDecrypt(strings.first)).s;
+    const s = sOf(strings.first);
     expect(openDetails(pickupKeyFor(K, 7, WORKER_1), s, strings.second))
       .toEqual({ deliveryAddress: ADDRESS, items: ITEMS });
     expect(() => openDetails(pickupKeyFor(K, 7, WORKER_2), s, strings.second)).toThrow('PICKUP_KEY_MISMATCH');
@@ -181,12 +185,73 @@ describe('sealForWorker', () => {
 
   it('uses a fresh s every time, also for the same worker', () => {
     const again = sealForWorker(WORKER_ENCRYPTION_KEY, K, '7', WORKER_1, 12, ADDRESS, ITEMS);
-    expect(JSON.parse(workerDecrypt(again.first)).s).not.toBe(JSON.parse(workerDecrypt(strings.first)).s);
+    expect(sOf(again.first)).not.toBe(sOf(strings.first));
     expect(again.second).not.toBe(strings.second);
   });
 
   it('does not seal without a committed worker', () => {
     expect(() => sealForWorker(WORKER_ENCRYPTION_KEY, K, '7', undefined, 12, ADDRESS, ITEMS))
       .toThrow('Invalid worker address');
+  });
+});
+
+// Added 2026-11-26: every string has one length
+describe('sealForWorker and sealForWorkerKeyOnly: one length for every order', () => {
+  const ONE = [{ id: 0, quantity: 1, priceCents: 1 }];
+  const MANY = Array.from({ length: MAX_ORDER_LINES }, (_, i) => ({ id: 2147483647 - i, quantity: 99, priceCents: 9999999 }));
+  const SHORT = 'A';
+  const LONG = 'ã'.repeat(150); // the longest the address field takes, 450 bytes
+  const ids = [0, 9, 10, 99999];
+
+  it('gives strings of one length for 1 item and the most, short and long addresses, ids 0, 9, 10 and 99999', () => {
+    const firsts = new Set();
+    const seconds = new Set();
+    ids.forEach((id) => [ONE, MANY].forEach((lines) => [SHORT, LONG].forEach((address) => {
+      const strings = sealForWorker(WORKER_ENCRYPTION_KEY, K, String(id), WORKER_1, id, address, lines);
+      firsts.add(strings.first.length);
+      seconds.add(strings.second.length);
+      // round trip
+      const payload = parseWorkerPayload(workerDecrypt(strings.first));
+      expect(payload.restaurantId).toBe(id);
+      expect(openDetails(pickupKeyFor(K, id, WORKER_1), payload.s, strings.second)).toEqual({ deliveryAddress: address, items: lines });
+    })));
+    expect(firsts.size).toBe(1);
+    expect(seconds.size).toBe(1);
+  });
+
+  // Changed 2026-11-26: without the pickup secret the strings have the lengths and forms of the
+  // other path, sealed with the public pickup key
+  it('does the same without the pickup secret, with the lengths and forms of the strings with it', () => {
+    const firsts = new Set();
+    const seconds = new Set();
+    ids.forEach((id) => [ONE, MANY].forEach((lines) => [SHORT, LONG].forEach((address) => {
+      const withSecret = sealForWorker(WORKER_ENCRYPTION_KEY, K, String(id), WORKER_1, id, address, lines);
+      const strings = sealForWorkerKeyOnly(WORKER_ENCRYPTION_KEY, String(id), WORKER_1, id, address, lines);
+      [withSecret, strings].forEach((pair) => {
+        firsts.add(pair.first.length);
+        seconds.add(pair.second.length);
+        expect(isCompactSealed(pair.first)).toBe(true);
+        expect(isSealed(pair.second)).toBe(true);
+      });
+      // the worker opens them at once, with the public pickup key and `s`
+      const payload = parseWorkerPayload(workerDecrypt(strings.first));
+      expect(payload.restaurantId).toBe(id);
+      expect(openDetails(openPickupKeyFor(id, WORKER_1), payload.s, strings.second)).toEqual({ deliveryAddress: address, items: lines });
+      // not without `s`, nor as another worker
+      expect(() => openDetails(openPickupKeyFor(id, WORKER_1), sOf(withSecret.first), strings.second)).toThrow('PICKUP_KEY_MISMATCH');
+      expect(() => openDetails(openPickupKeyFor(id, WORKER_2), payload.s, strings.second)).toThrow('PICKUP_KEY_MISMATCH');
+    })));
+    expect(firsts.size).toBe(1);
+    expect(seconds.size).toBe(1);
+  });
+
+  it('refuses an address longer than the field, before anything is sealed', () => {
+    expect(() => sealForWorker(WORKER_ENCRYPTION_KEY, K, '7', WORKER_1, 12, '€'.repeat(151), ONE)).toThrow(/too long/);
+    expect(() => sealForWorkerKeyOnly(WORKER_ENCRYPTION_KEY, '7', WORKER_1, 12, 'x'.repeat(451), ONE)).toThrow(/too long/);
+  });
+
+  it('refuses items of an older order, which have no menu id', () => {
+    expect(() => sealForWorker(WORKER_ENCRYPTION_KEY, K, '7', WORKER_1, 12, ADDRESS, [{ name: 'Tea', quantity: 1, price: 7 }]))
+      .toThrow(/no menu id/);
   });
 });

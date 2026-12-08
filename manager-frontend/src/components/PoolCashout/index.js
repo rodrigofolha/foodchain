@@ -171,9 +171,14 @@ export default function PoolCashout({ web3, logWeb3, refreshKey, onChange }) {
     <CashoutBox>
       <h4>Cash out revenue</h4>
       <p><strong>Received from orders, waiting in the pool:</strong> {dollars(status.cashableWei)}</p>
+      <Hint>
+        This is what the orders paid into the pool less what accepting them took from it (the collateral, which comes
+        back with the payment, and the gas money of the one-time addresses) and did not bring back (what the one-time
+        addresses returned to the pool counts again), so the money you deposited to accept orders stays in the pool.
+      </Hint>
       <p data-testid="cashout-summary">{summary}</p>
       <Hint>
-        Every withdrawal is exactly {denomination}, so the amount paid to your wallet does not show which orders it came from.
+        Every withdrawal is exactly {denomination}, the same amount for every establishment, so the amount paid to your wallet does not show which orders it came from.
       </Hint>
 
       <CashoutBtn type="button" onClick={function() { run(false); }} disabled={blocked || !canCashOut || !web3 || !logWeb3}>

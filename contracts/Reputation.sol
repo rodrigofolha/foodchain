@@ -6,9 +6,10 @@ interface IMergeWithdrawVerifier {
     function verifyProof(uint[2] memory a, uint[2][2] memory b, uint[2] memory c, uint[6] memory input) external view returns (bool);
 }
 
-// Interface for the circomlibjs-generated Poseidon hasher
+// Interface of the Poseidon hasher: the PoseidonT3 library of poseidon-solidity, deployed on its own
+// and called at its address (scripts/poseidon-t3/README.md). Same outputs as the circomlibjs hasher.
 interface IHasher {
-    function poseidon(uint256[2] memory input) external pure returns (uint256);
+    function hash(uint256[2] memory input) external pure returns (uint256);
 }
 
 // Implemented by Chain: true only for Order contracts that Chain created
@@ -111,14 +112,14 @@ contract GlobalReputation {
         uint256 zero = 0;
         require(zeros(0) == 0, "Wrong zero-hash constant");
         for (uint8 i = 1; i < NOTE_TREE_DEPTH; i++) {
-            zero = hasher.poseidon([zero, zero]);
+            zero = hasher.hash([zero, zero]);
             require(zero == zeros(i), "Wrong zero-hash constant");
         }
 
         // Insert the zero-value dummy note at index 0 for single-note withdrawals
         // leaf = poseidon(poseidon(0, 0), 0)
-        uint256 innerCommit = hasher.poseidon([uint256(0), uint256(0)]);
-        _insertNote(hasher.poseidon([innerCommit, uint256(0)]));
+        uint256 innerCommit = hasher.hash([uint256(0), uint256(0)]);
+        _insertNote(hasher.hash([innerCommit, uint256(0)]));
         // payment nullifier hash = poseidon(amount, nullifier) = poseidon(0, 0)
         dummyNoteNullifierHash = innerCommit;
     }
@@ -166,7 +167,7 @@ contract GlobalReputation {
                 left = noteFilledSubtrees[i];
                 right = currentLevelHash;
             }
-            currentLevelHash = hasher.poseidon([left, right]);
+            currentLevelHash = hasher.hash([left, right]);
             currentIndex /= 2;
         }
 
@@ -247,7 +248,7 @@ contract GlobalReputation {
     function depositPayment(uint256 _commitment) external payable {
         require(msg.value > 0, "Must deposit non-zero amount");
         require(msg.value < MAX_AMOUNT, "Amount too large");
-        _insertNote(hasher.poseidon([_commitment, msg.value]));
+        _insertNote(hasher.hash([_commitment, msg.value]));
     }
 
     /// @notice Merges up to 2 notes, pays out withdrawAmount and re-inserts a change note.

@@ -10,7 +10,9 @@ import { deploymentKey } from '../../utils/deploymentStorage';
 // The planning and the note records are the real ones; nothing is proved or sent.
 jest.mock('../../utils/cashout', () => Object.assign({}, jest.requireActual('../../utils/cashout'), { runCashout: jest.fn(), checkPendingCashouts: jest.fn() }));
 
-const usd = (x) => BigInt(Math.round(x * 100)) * 10n ** 13n;
+// Every amount of these tests is in hundreds of U$ (changed 2026-11-26: the denomination is U$1,000,
+// 100 times the former U$10), so that the same cases hold
+const usd = (x) => BigInt(Math.round(x * 100 * 100)) * 10n ** 13n;
 const ACCOUNT = '0x00000000000000000000000000000000000000e1';
 const web3 = { eth: { Contract: function () {} } };
 
@@ -43,7 +45,7 @@ describe('PoolCashout', () => {
 
     expect(summary()).toBe('Nothing to cash out yet: 3 of 5 notes received from orders since the last cash-out.');
     expect(screen.getByText('Cash out').disabled).toBe(true);
-    expect(screen.getByText(/Every withdrawal is exactly U\$10.00/)).toBeTruthy();
+    expect(screen.getByText(/Every withdrawal is exactly U\$1000.00/)).toBeTruthy();
     expect(window.ethereum.request).not.toHaveBeenCalled();
   });
 
@@ -58,15 +60,15 @@ describe('PoolCashout', () => {
     });
     render(<PoolCashout web3={web3} logWeb3={{}} />);
 
-    expect(screen.getByText(/Received from orders, waiting in the pool/).parentNode.textContent).toContain('U$35.00');
-    expect(summary()).toBe('Cash-out now: 3 withdrawals of U$10.00 to your wallet (U$30.00 in total). U$5.00 stays in the pool for the next cash-out.');
+    expect(screen.getByText(/Received from orders, waiting in the pool/).parentNode.textContent).toContain('U$3500.00');
+    expect(summary()).toBe('Cash-out now: 3 withdrawals of U$1000.00 to your wallet (U$3000.00 in total). U$500.00 stays in the pool for the next cash-out.');
 
-    fireEvent.click(screen.getByText('Cash out 3 x U$10.00'));
+    fireEvent.click(screen.getByText('Cash out 3 x U$1000.00'));
     await wait(() => expect(screen.getByText(/No funds were lost/)).toBeTruthy());
 
     expect(runCashout).toHaveBeenCalledTimes(1);
     expect(runCashout.mock.calls[0][0]).toMatchObject({ account: ACCOUNT, all: false });
-    expect(screen.getByText(/Step 1 of 2/).textContent).toContain('Withdrawal of U$10.00: done (0xabcdef0123...)');
+    expect(screen.getByText(/Step 1 of 2/).textContent).toContain('Withdrawal of U$1000.00: done (0xabcdef0123...)');
     expect(screen.getByText(/Step 2 of 2/).textContent).toContain('failed: Transaction was rejected in MetaMask.');
   });
 
@@ -79,7 +81,7 @@ describe('PoolCashout', () => {
     fireEvent.click(screen.getByText('Withdraw everything...'));
     expect(runCashout).not.toHaveBeenCalled();
     expect(screen.getByText('This makes your orders traceable.')).toBeTruthy();
-    expect(screen.getByText(/whole pool balance \(U\$230.00\)/)).toBeTruthy();
+    expect(screen.getByText(/whole pool balance \(U\$23000.00\)/)).toBeTruthy();
 
     fireEvent.click(screen.getByText('Cancel'));
     expect(screen.queryByText('This makes your orders traceable.')).toBeNull();
@@ -105,7 +107,7 @@ describe('PoolCashout', () => {
       render(<PoolCashout web3={web3} logWeb3={{}} />);
 
       expect(screen.getByTestId('cashout-pending').textContent).toMatch(/waiting to be mined/);
-      const cashOut = screen.getByText('Cash out 3 x U$10.00');
+      const cashOut = screen.getByText('Cash out 3 x U$1000.00');
       expect(cashOut.disabled).toBe(true);
       expect(screen.getByText('Withdraw everything...').disabled).toBe(true);
       fireEvent.click(cashOut);
@@ -126,7 +128,7 @@ describe('PoolCashout', () => {
       expect(checkPendingCashouts).toHaveBeenCalledTimes(1);
       expect(runCashout).not.toHaveBeenCalled();
       expect(window.ethereum.request).not.toHaveBeenCalled();
-      expect(screen.getByText('Cash out 3 x U$10.00').disabled).toBe(true);
+      expect(screen.getByText('Cash out 3 x U$1000.00').disabled).toBe(true);
       expect(screen.getByText('Check again')).toBeTruthy();
     });
 
@@ -142,7 +144,7 @@ describe('PoolCashout', () => {
       fireEvent.click(screen.getByText('Check again'));
       await wait(() => expect(screen.queryByTestId('cashout-pending')).toBeNull());
       expect(screen.getByTestId('cashout-check').textContent).toMatch(/was mined and is recorded now/);
-      expect(screen.getByText('Cash out 3 x U$10.00').disabled).toBe(false);
+      expect(screen.getByText('Cash out 3 x U$1000.00').disabled).toBe(false);
       expect(screen.queryByText('Check again')).toBeNull();
       expect(runCashout).not.toHaveBeenCalled();
     });
@@ -155,7 +157,7 @@ describe('PoolCashout', () => {
 
       fireEvent.click(screen.getByText('Check again'));
       await wait(() => expect(screen.getByTestId('cashout-check').textContent).toMatch(/Could not check/));
-      expect(screen.getByText('Cash out 3 x U$10.00').disabled).toBe(true);
+      expect(screen.getByText('Cash out 3 x U$1000.00').disabled).toBe(true);
     });
 
     it('offers to set it aside only after a check left it waiting, with a warning, and sends nothing', async () => {
@@ -171,7 +173,7 @@ describe('PoolCashout', () => {
       expect(warning).toMatch(/only if you are sure it will not be mined/);
       expect(warning).toMatch(/Its record is kept and still checked/);
       expect(warning).toMatch(/only one of the two transactions can succeed/);
-      expect(screen.getByText('Cash out 3 x U$10.00').disabled).toBe(true);
+      expect(screen.getByText('Cash out 3 x U$1000.00').disabled).toBe(true);
 
       // changing one's mind changes nothing
       fireEvent.click(screen.getByText('Keep waiting'));
@@ -182,7 +184,7 @@ describe('PoolCashout', () => {
       fireEvent.click(screen.getByText('Set it aside...'));
       fireEvent.click(screen.getByText('Set it aside'));
       expect(screen.queryByTestId('cashout-pending')).toBeNull();
-      expect(screen.getByText('Cash out 3 x U$10.00').disabled).toBe(false);
+      expect(screen.getByText('Cash out 3 x U$1000.00').disabled).toBe(false);
       expect(screen.getByTestId('cashout-aside').textContent).toMatch(/1 withdrawal was set aside and not seen mined yet/);
       expect(JSON.parse(localStorage.getItem(deploymentKey('poolCashoutPending')))).toEqual([]);
       expect(JSON.parse(localStorage.getItem(deploymentKey('poolCashoutAside')))[0]).toMatchObject({ changeLeaf: '99', change: PENDING.change });
@@ -231,7 +233,7 @@ describe('PoolCashout', () => {
       checkPendingCashouts.mockResolvedValue({ settled: 0, pending: false, resent: 0, refused: '', aside: 1 });
       render(<PoolCashout web3={web3} logWeb3={{}} />);
       expect(screen.queryByTestId('cashout-pending')).toBeNull();
-      expect(screen.getByText('Cash out 3 x U$10.00').disabled).toBe(false);
+      expect(screen.getByText('Cash out 3 x U$1000.00').disabled).toBe(false);
 
       fireEvent.click(screen.getByText('Check now'));
       await wait(() => expect(screen.getByTestId('cashout-check').textContent).toMatch(/set aside has not been mined so far/));
@@ -247,10 +249,10 @@ describe('PoolCashout', () => {
       });
       render(<PoolCashout web3={web3} logWeb3={{}} />);
 
-      fireEvent.click(screen.getByText('Cash out 3 x U$10.00'));
+      fireEvent.click(screen.getByText('Cash out 3 x U$1000.00'));
       await wait(() => expect(screen.getByTestId('cashout-pending')).toBeTruthy());
       expect(screen.queryByText(/press the button again/)).toBeNull();
-      expect(screen.getByText('Cash out 3 x U$10.00').disabled).toBe(true);
+      expect(screen.getByText('Cash out 3 x U$1000.00').disabled).toBe(true);
     });
   });
 });

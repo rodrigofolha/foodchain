@@ -7,8 +7,18 @@
 // customer puts in the order, so a worker who gives up before pickup has not
 // read the delivery address.
 //
+// When the customer's browser does not hold the pickup secret of an order (it was placed in
+// another browser, or before the pickup key existed), the details are sealed in the same way
+// with the key of OPEN_PICKUP_SECRET, which is public: only `s`, which is for the worker's key,
+// keeps them from anybody else, and the worker opens them at once. The two strings then have
+// the same lengths and forms as those of every other order.
+//
+// The address and the items are sealed as the fixed-width text of sealedText.js, so that the
+// sealed string has one length for every order; an object is sealed as JSON, as before.
+//
 // This file is the same, byte for byte, in the three dApps.
 import nacl from 'tweetnacl';
+import { readOrderText, readWorkerText, readDetailsText } from './sealedText';
 
 const B64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{22}$/; // 16 bytes in base64url
@@ -133,6 +143,15 @@ export function pickupKeyFor(kText, orderId, workerAddress) {
   return 'dcpk1:' + toBase64Url(h.subarray(0, 16));
 }
 
+// The public pickup secret of the orders whose customer does not hold one (16 zero bytes)
+export const OPEN_PICKUP_SECRET = 'AAAAAAAAAAAAAAAAAAAAAA';
+
+// The pickup key of OPEN_PICKUP_SECRET for one order and worker: anybody can build it, and it
+// opens the details only together with `s`.
+export function openPickupKeyFor(orderId, workerAddress) {
+  return pickupKeyFor(OPEN_PICKUP_SECRET, orderId, workerAddress);
+}
+
 export function isPickupKey(text) {
   return typeof text === 'string' && PICKUP_KEY_PATTERN.test(text);
 }
@@ -148,7 +167,8 @@ function boxKeys(pickupKey, sText) {
   return { key: h.subarray(0, 32), nonce: h.subarray(32, 56) };
 }
 
-// Seals `details` ({ deliveryAddress, items }) for the holder of `pickupKey`.
+// Seals `details` for the holder of `pickupKey`: the text of sealedText.js detailsText, or an
+// object ({ deliveryAddress, items }) as JSON.
 // `s` goes to the worker inside their own ciphertext; `sealed` goes on-chain as it is.
 export function sealDetails(pickupKey, details) {
   const s = toBase64Url(nacl.randomBytes(16));
@@ -159,13 +179,14 @@ export function sealDetails(pickupKey, details) {
 export function sealDetailsWith(pickupKey, sText, details) {
   if (!isPickupKey(pickupKey)) throw new Error('Invalid pickup key');
   if (!isToken(sText)) throw new Error('Invalid seal value');
-  const text = JSON.stringify(details);
+  const text = typeof details === 'string' ? details : JSON.stringify(details);
   if (typeof text !== 'string') throw new Error('Nothing to seal');
   const keys = boxKeys(pickupKey, sText);
   return 'dcs1:' + toBase64Url(nacl.secretbox(toUtf8(text), keys.nonce, keys.key));
 }
 
-// Opens what sealDetails produced. Any failure (wrong key, wrong `s`, changed
+// Opens what sealDetails produced: { deliveryAddress, items }, where the items of a fixed-width
+// text are its lines ({ id, quantity, priceCents }). Any failure (wrong key, wrong `s`, changed
 // or malformed text) is reported the same way.
 export function openDetails(pickupKey, sText, sealed) {
   let details = null;
@@ -176,10 +197,13 @@ export function openDetails(pickupKey, sText, sealed) {
       const plain = nacl.secretbox.open(box, keys.nonce, keys.key);
       const text = plain ? fromUtf8(plain) : null;
       if (text !== null) {
-        try {
-          details = JSON.parse(text);
-        } catch (_) {
-          details = null;
+        details = readDetailsText(text);
+        if (details === null) {
+          try {
+            details = JSON.parse(text);
+          } catch (_) {
+            details = null;
+          }
         }
       }
     }
@@ -188,9 +212,14 @@ export function openDetails(pickupKey, sText, sealed) {
   return details;
 }
 
-// What the establishment decrypts from an order: { items, k } now, the item
-// array alone for orders placed before the pickup key existed.
+// What the establishment decrypts from an order: the fixed-width text of sealedText.js now
+// (items: its lines { id, quantity, priceCents }, with `lines: true`), { items, k } before it,
+// the item array alone for orders placed before the pickup key existed.
 export function parseEstablishmentOrder(plaintext) {
+  const fixed = readOrderText(plaintext);
+  if (fixed) {
+    return { items: fixed.lines, pickupSecret: fixed.pickupSecret, restaurantId: fixed.restaurantId, lines: true };
+  }
   const parsed = JSON.parse(plaintext);
   if (Array.isArray(parsed)) return { items: parsed, pickupSecret: null };
   if (parsed && typeof parsed === 'object' && Array.isArray(parsed.items)) {
@@ -200,9 +229,12 @@ export function parseEstablishmentOrder(plaintext) {
 }
 
 // What the worker decrypts from the first string of Storage's Information event:
-// { restaurantId, s } now; { restaurantId, deliveryAddress } before the pickup
-// key existed; a plain address string in the oldest orders.
+// { restaurantId, s } now (the fixed-width text of sealedText.js, or JSON before it);
+// { restaurantId, deliveryAddress } without the pickup key; a plain address string in
+// the oldest orders.
 export function parseWorkerPayload(plaintext) {
+  const fixed = readWorkerText(plaintext);
+  if (fixed) return fixed;
   let parsed = null;
   try {
     parsed = JSON.parse(plaintext);

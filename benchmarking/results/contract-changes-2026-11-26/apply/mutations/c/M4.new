@@ -1,0 +1,1 @@
+Util.payment(step, total, deliveryPrice, reoffered ? 0 : deliverymen.length, accepted && deliveryPrice > 0);

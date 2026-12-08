@@ -66,7 +66,10 @@ library Util {
     
     // `deliverymen` is the position of the worker committed now: 1 (first), 2 (second),
     // or 0 when no worker is committed (also after the first one left and before a second commits).
-    function payment(Order.OrderStep step, uint256 total, uint256 deliveryPrice, uint256 deliverymen, uint256 restaurantDeposit) external pure returns (uint256, uint256, uint256, uint256) {
+    // `accepted` is the order's own record that the establishment accepted it and deposited the
+    // collateral (Order.acceptOrder). It is kept apart from any amount paid in, so that an account
+    // that is both the customer and the establishment does not make an order in ORDERED look accepted.
+    function payment(Order.OrderStep step, uint256 total, uint256 deliveryPrice, uint256 deliverymen, bool accepted) external pure returns (uint256, uint256, uint256, uint256) {
         // CONCLUDED: client paid, restaurant gets food+collateral, active deliveryman gets fee
         if (step == Order.OrderStep.CONCLUDED) {
             if (deliverymen == 2) return (0, total + deliveryPrice, 0, deliveryPrice);
@@ -75,7 +78,7 @@ library Util {
         }
         // CANCELED BY CLIENT: penalty depends on the stage (inferred from state)
         else if (step == Order.OrderStep.CANCELEDBYCLIENT) {
-            if (deliverymen == 0 && restaurantDeposit == 0) {
+            if (deliverymen == 0 && !accepted) {
                 // Was at ORDERED: full refund
                 return (total + deliveryPrice, 0, 0, 0);
             } else if (deliverymen == 0) {
@@ -94,7 +97,7 @@ library Util {
             if (deliverymen == 2) return (total + deliveryPrice, 0, 0, deliveryPrice);
             else if (deliverymen == 1) return (total + deliveryPrice, 0, deliveryPrice, 0);
             // No worker: the collateral goes back, if one was deposited (none yet at ORDERED)
-            else if (restaurantDeposit == 0) return (total + deliveryPrice, 0, 0, 0);
+            else if (!accepted) return (total + deliveryPrice, 0, 0, 0);
             else return (total + deliveryPrice, deliveryPrice, 0, 0);
         }
         // CANCELED BY DELIVERYMAN: client full refund, restaurant gets collateral back, deliveryman gets nothing
@@ -121,6 +124,10 @@ interface IGlobalReputation {
 contract Order {
     enum OrderStep {ORDERED, PREPARATION, WAITING, DISPATCHED, CONCLUDED, CANCELEDBYCLIENT, CANCELEDBYRESTAURANT, CANCELEDBYFIRSTDELIVERYMAN, CANCELEDBYSECONDDELIVERYMAN}
     event OrderActors(address indexed client, address indexed establishment, address indexed deliveryworker, address orderAddress);
+    // A payout of an ending that the payee's account did not take (_push): the amount is kept for the payee
+    event PaymentCredited(address indexed payee, uint256 amount);
+    // A payee took what was kept for it (claimPayment), to its own address or to one it named
+    event PaymentClaimed(address indexed payee, address to, uint256 amount);
     uint256 private id;
     address  private client;
     address  private restaurant;
@@ -129,8 +136,19 @@ contract Order {
     uint256 private total;
     OrderStep private step;
     bool private reoffered; // true while the order is back in PREPARATION after its first worker left (shares the slot of `step`)
+    // The settlement fee S: what the establishment sent in acceptOrder beyond the collateral, with a payment
+    // commitment (0 without one). It pays the sender of the ending for the insertion of the establishment's
+    // note (_distributePayments). Shares the slot of `step`, which acceptOrder and every ending write anyway.
+    uint128 private settlementFee;
+    // True once the establishment accepted the order and deposited the collateral (acceptOrder). The payout
+    // rules read it (Util.payment) instead of any amount kept per address, so that an account with two roles
+    // in the order counts once in each. Shares the slot of `step`.
+    bool private accepted;
+    bool private claiming; // true while claimPayment transfers (shares the slot of `step`)
     mapping(OrderStep=>uint256) private timestamp ;
-    mapping(address => uint256) private payment;
+    // What the order keeps for a payee whose account did not take a payout of the ending (_push), until the
+    // payee claims it (claimPayment). Keyed by account: an account with two roles has one balance.
+    mapping(address => uint256) private credit;
     string private items;
     string private itemsClient;
     
@@ -145,9 +163,33 @@ contract Order {
     // This code is deployed once, by Chain in its constructor (the implementation). Every order is
     // an EIP-1167 minimal proxy that runs it by DELEGATECALL in its own storage, with its own
     // address and balance. Immutables and constants are part of the code, so every order reads
-    // the same `chain` and `self`; everything else is the order's own storage, written by initialize().
+    // the same `chain`, `self` and `NOTE_GAS`; everything else is the order's own storage, written by initialize().
     address private immutable chain; // the Chain that deployed this code and creates the orders; the only allowed caller
     address private immutable self;  // the address of the implementation itself, which is never an order
+    // Gas of the dearest insertion of the establishment's note over the tree's life, with its reimbursement,
+    // measured for the network and given by Chain at deployment. acceptOrder requires a settlement fee of at
+    // least NOTE_GAS x the gas price of its transaction; an ending pays its sender for the note at most
+    // NOTE_GAS x the gas price of its own (_distributePayments). 0: no fee is required and none is paid.
+    uint256 private immutable NOTE_GAS;
+    // Gas that an ending with the note spends on the reimbursement after the measured part (_reimburse):
+    // the transfer to the sender and the steps around it. Fixed, measured on the in-process network so
+    // that every ending costs its sender what the same ending costs without a payment commitment
+    // (benchmarking/results/settlement-fee-exact-2026-11-10.md; 7,460 before the payouts of _push, 7,493 with
+    // them, 7,408 once _push read the gas before its call and copied no return data,
+    // benchmarking/results/contract-changes-2026-11-26/README.md). test/reimbursementGas.test.js checks it.
+    uint256 private constant REIMBURSEMENT_GAS = 7408;
+    // Gas given to a payee's account with each payout of an ending (_push), on top of the 2,300 that come with
+    // a transfer of value. An ordinary account uses none of it. A contract wallet needs a few thousand: the
+    // receive path of a Safe proxy (a read of its singleton, a delegate call and an event) or of an ERC-1967
+    // proxy, 6,278 and 4,821 gas in test/payouts.test.js, and an account with EIP-7702 code needs what its code
+    // uses. 20,000 leaves room for that and bounds what a payee can make the sender of an ending
+    // spend on it: these 20,000 and, if the payout fails, the write of its credit.
+    uint256 private constant PAYOUT_GAS = 20000;
+    // The gas that must be left before a payout's call for the account to be given all of PAYOUT_GAS: 64/63 of
+    // it (a call passes on at most 63/64 of the gas left), the most the call itself can cost before it passes
+    // gas on (36,600: a cold account, a transfer of value and a new account; an account with EIP-7702 code
+    // costs less, it is not new), and 100 for the steps between the reading of the gas and the call.
+    uint256 private constant PAYOUT_GAS_LEFT = (PAYOUT_GAS * 64) / 63 + 36600 + 100;
     uint256 private restaurantPaymentCommitment; // poseidon(nullifier, trapdoor) for ZK payment note
     uint256 private revenueNoteAmount;           // amount of the note the order deposited for the establishment when it ended (0 before, and 0 if it paid directly)
     uint256 private minReputation; // 0 = no minimum; uses ×10 scale (e.g. 35 = 3.5 stars)
@@ -203,9 +245,10 @@ contract Order {
     
     // Runs once, when Chain deploys the implementation. It writes no storage: a proxy shares the
     // code, not the storage, so anything set here would be invisible to the orders.
-    constructor () {
+    constructor (uint256 _noteGas) {
         chain = msg.sender;
         self = address(this);
+        NOTE_GAS = _noteGas;
     }
 
     // The former constructor. Chain calls it once, in the transaction that creates the proxy
@@ -222,9 +265,11 @@ contract Order {
         timestamp[OrderStep.ORDERED] = block.timestamp;
         items = _items;
         itemsClient = _items_client;
-        require(msg.value >= total + deliveryPrice);
-        payment[_client] += msg.value;
-        
+        // Exactly the price and the fee: anything more would stay in the order, since no payout rule pays it
+        // out. Chain.makeOrder checks the value it was sent too, before it creates the order; this check
+        // makes the order hold its amounts whatever its Chain sends.
+        require(msg.value == total + deliveryPrice, "The value sent must match the price and the fee");
+
         emit OrderActors (_client, address(0), address(0), address(this));
         reputationContract = IGlobalReputation(_reputationContract);
     }
@@ -234,15 +279,37 @@ contract Order {
         return _account == client;
     }
 
+    // What the order holds from each party until it ends: the customer's price and fee, and the establishment's
+    // collateral once it accepted (the settlement fee is not counted). The workers make no deposit. All 0 once
+    // the order has ended; what is kept for a payee after the ending is creditOf.
     function getPayment () public view  returns (uint256, uint256, uint256, uint256){
-        uint256 d1 = deliverymen.length >= 1 ? payment[deliverymen[0]] : 0;
-        uint256 d2 = deliverymen.length >= 2 ? payment[deliverymen[1]] : 0;
-        return (payment[client], payment[restaurant], d1, d2);
+        if (step >= OrderStep.CONCLUDED) return (0, 0, 0, 0);
+        return (total + deliveryPrice, accepted ? deliveryPrice : 0, 0, 0);
     }
-    
+
+    // What the order keeps for `_payee`, which it can claim (claimPayment)
+    function creditOf(address _payee) external view returns (uint256) {
+        return credit[_payee];
+    }
+
     function acceptOrder (address _restaurant, uint256 _paymentCommitment, uint256 _minReputation, uint256 _minOrders) onlyChain onlyBy(_restaurant, restaurant) atStep(OrderStep.ORDERED) external payable returns (bool) {
         require(msg.value >= deliveryPrice, "Insuficient funds to complete a order.");
-        payment[_restaurant] += msg.value;
+        // With a payment commitment, what is sent beyond the collateral is the settlement fee. It must pay
+        // for the dearest insertion of the establishment's note at the gas price of this transaction, base
+        // fee and tip: the sender knows that price when it sends (its legacy gas price, or at most its
+        // maxFeePerGas), so a rise of the base fee cannot make the check fail after the estimate. All of it is
+        // paid out by the ending (_distributePayments). Without a commitment there is no note and no fee, and
+        // the value must be the collateral exactly: anything more would stay in the order.
+        uint256 fee = msg.value - deliveryPrice;
+        if (_paymentCommitment != 0) {
+            require(fee >= NOTE_GAS * tx.gasprice, "Settlement fee too low");
+            require(fee < 2**128, "Settlement fee too high");
+            settlementFee = uint128(fee);
+        } else {
+            require(fee == 0, "The value sent must match the collateral");
+        }
+        // The payout rules read this flag, not the amounts paid in (Util.payment)
+        accepted = true;
         step = OrderStep.PREPARATION;
         timestamp[OrderStep.PREPARATION] = block.timestamp;
         restaurantPaymentCommitment = _paymentCommitment;
@@ -257,6 +324,10 @@ contract Order {
         // The reputation contract reverts if the worker is below the establishment's minimums
         if (minReputation > 0 || minOrders > 0)
             reputationContract.requireQualified(_deliveryman, minReputation, minOrders);
+        // The worker is a third account. The customer as its own worker would confirm the delivery to itself,
+        // the establishment the pickup, and either would rate itself on its own record. (A worker who left
+        // this order may commit to it again: its record keeps the later outcome, GlobalReputation.addLeaving.)
+        require(_deliveryman != client && _deliveryman != restaurant, "The customer and the establishment cannot be the worker of their order");
         deliverymen.push(_deliveryman);
         reoffered = false;
         step = OrderStep.WAITING;
@@ -345,7 +416,7 @@ contract Order {
 
         // Count the concluded delivery in the Global Reputation contract.
         reputationContract.addCompletedOrder(_deliveryman);
-        _distributePayments();
+        _distributePayments(_deliveryman);
         return true;
     }    
     
@@ -375,7 +446,7 @@ contract Order {
             return false;
         }
         if (!aval) _workerLeft(_currentWorker(), true);
-        _distributePayments();
+        _distributePayments(_restaurant);
         return true;
     }   
     
@@ -394,7 +465,7 @@ contract Order {
             _workerLeft(_currentWorker(), step == OrderStep.DISPATCHED);
         timestamp[_step] = block.timestamp;
         step = _step;
-        _distributePayments();
+        _distributePayments(_caller);
         return true;
     }
     
@@ -430,39 +501,117 @@ contract Order {
         return step == OrderStep.PREPARATION;
     }
     
-    function _distributePayments() internal {
+    // `_sender` is the account that sent the ending.
+    // Every payout is pushed with _push, which does not revert: a payee whose account does not take it gets the
+    // amount kept for it in the order (creditOf), so no payee can keep an order from ending. The state of the
+    // ending is written before the first payout (checks-effects-interactions).
+    function _distributePayments(address _sender) internal {
         (uint256 _client, uint256 _restaurant, uint256 _deliveryman_1, uint256 _deliveryman_2) =
-            Util.payment(step, total, deliveryPrice, reoffered ? 0 : deliverymen.length, payment[restaurant]);
+            Util.payment(step, total, deliveryPrice, reoffered ? 0 : deliverymen.length, accepted);
 
-        if (_client > 0) {
-            payment[client] = 0;
-            (bool s1, ) = payable(client).call{value: _client}("");
-            require(s1, "Client payment failed");
-        }
+        // The settlement fee S (0 without a payment commitment) pays for the establishment's note. An ending
+        // that inserts the note pays its sender, whoever it is, the gas that the note used in this
+        // transaction at the transaction's gas price, at most S, and gives the rest of S back to the
+        // establishment (_payEstablishment, _reimburse). An ending that inserts no note gives S back to the
+        // establishment's address.
+        uint256 fee = settlementFee;
+        uint256 cap = 0;     // the most the sender can be paid for the note: 0 when no note is inserted
+        uint256 noteGas = 0; // the gas the note used, measured
+
+        if (_client > 0) _push(client, _client);
         if (_restaurant > 0) {
-            payment[restaurant] = 0;
-            // With a payment commitment the establishment is paid by a note in the payment pool,
-            // in every ending: the revenue of a concluded order, and what a cancellation, a timeout
-            // or a contested decision pays or returns to it. Nothing goes to its one-time address.
-            // Without a commitment, or if the pool cannot take the note: direct transfer.
-            if (restaurantPaymentCommitment != 0 && _poolTakes(_restaurant)) {
-                revenueNoteAmount = _restaurant;
-                reputationContract.depositPayment{value: _restaurant}(restaurantPaymentCommitment);
-            } else {
-                (bool s2, ) = payable(restaurant).call{value: _restaurant}("");
-                require(s2, "Restaurant payment failed");
+            (cap, noteGas) = _payEstablishment(_restaurant, fee);
+        } else if (fee > 0) {
+            // The establishment gets nothing (its own cancellation with a worker committed): no note
+            _push(restaurant, fee);
+        }
+        if (_deliveryman_1 > 0 && deliverymen.length >= 1) _push(deliverymen[0], _deliveryman_1);
+        if (_deliveryman_2 > 0 && deliverymen.length >= 2) _push(deliverymen[1], _deliveryman_2);
+        // Last, with the ending recorded and nothing else left to pay, so that a call back into the order
+        // finds it ended
+        if (cap > 0) _reimburse(_sender, cap, noteGas);
+    }
+
+    // Pays the establishment `_amount` (> 0) of an ending, with S. With a payment commitment it is a note in
+    // the payment pool, in every ending: the revenue of a concluded order, and what a cancellation, a timeout
+    // or a contested decision pays or returns to it. None of it goes to its one-time address. Without a
+    // commitment, or if the pool cannot take the note: direct transfer, with S.
+    // The note holds the rest of S beyond the cap, the most the sender can be paid for the note: S, or
+    // NOTE_GAS x the gas price if that is less. Its amount is in its leaf, so it is fixed before the
+    // insertion; what the insertion costs is known only after it. Returns the cap (0 without a note) and
+    // the gas used from the pool's checks to the end of the deposit, which only an ending with the note spends.
+    function _payEstablishment(uint256 _amount, uint256 _fee) internal returns (uint256 cap, uint256 used) {
+        if (restaurantPaymentCommitment != 0) {
+            uint256 start = gasleft();
+            uint256 most = NOTE_GAS * tx.gasprice;
+            cap = _fee < most ? _fee : most;
+            uint256 noteAmount = _amount + _fee - cap;
+            if (_poolTakes(noteAmount)) {
+                revenueNoteAmount = noteAmount;
+                reputationContract.depositPayment{value: noteAmount}(restaurantPaymentCommitment);
+                return (cap, start - gasleft());
             }
         }
-        if (_deliveryman_1 > 0 && deliverymen.length >= 1) {
-            payment[deliverymen[0]] = 0;
-            (bool s3, ) = payable(deliverymen[0]).call{value: _deliveryman_1}("");
-            require(s3, "Deliveryman 1 payment failed");
+        _push(restaurant, _amount + _fee);
+        return (0, 0);
+    }
+
+    // The sender of an ending that inserted the establishment's note is paid what the note cost it: the gas
+    // measured in _payEstablishment and REIMBURSEMENT_GAS for this payment, at the gas price of the
+    // transaction, at most `_cap`. The rest of the cap goes back to the establishment's address; that costs
+    // the sender what paying the establishment by transfer costs in the same ending without a payment
+    // commitment, so the ending costs its sender what it costs without one. When the payment reaches the cap,
+    // the sender is paid the cap less one wei and that wei goes back: the return transfer is made in every
+    // such ending, so a sender cannot spare its gas by sending at a price at which the cap binds. When the
+    // sender is the establishment, the whole cap goes to its address. A sender that does not take its
+    // payment does not block its own ending: the payment is kept for it (_push).
+    function _reimburse(address _sender, uint256 _cap, uint256 _noteGas) internal {
+        uint256 toSender = _cap;
+        if (_sender != restaurant) {
+            uint256 owed = (_noteGas + REIMBURSEMENT_GAS) * tx.gasprice;
+            toSender = owed < _cap ? owed : _cap - 1;
+            _push(restaurant, _cap - toSender);
         }
-        if (_deliveryman_2 > 0 && deliverymen.length >= 2) {
-            payment[deliverymen[1]] = 0;
-            (bool s4, ) = payable(deliverymen[1]).call{value: _deliveryman_2}("");
-            require(s4, "Deliveryman 2 payment failed");
+        if (toSender > 0) _push(_sender, toSender);
+    }
+
+    // A payout of an ending, with PAYOUT_GAS for the payee's account. It does not revert: if the account does
+    // not take the amount (it reverts, or needs more gas), the amount is kept for the payee, who claims it with
+    // claimPayment. If the gas left before the call was too little for the account to be given all of
+    // PAYOUT_GAS, a failed payout reverts the ending instead, so that the sender of an ending cannot make a
+    // payout fail by the gas limit it chooses. The rule reads the gas before the call, so it holds whatever
+    // the account does with the gas it is given, also when it reverts at once and gives the rest back.
+    // The call copies no return data: what the account returns costs the sender nothing.
+    function _push(address _payee, uint256 _amount) internal {
+        uint256 available = gasleft();
+        bool sent;
+        assembly {
+            sent := call(PAYOUT_GAS, _payee, _amount, 0, 0, 0, 0)
         }
+        if (!sent) {
+            if (available < PAYOUT_GAS_LEFT) revert("Not enough gas for the payouts");
+            credit[_payee] += _amount;
+            emit PaymentCredited(_payee, _amount);
+        }
+    }
+
+    // A payee takes what the order kept for it (_push), to its own address or to `_to`, which it names. All of
+    // it, in one transfer with all the gas left: the payee chooses the gas of its own transaction, and a
+    // transfer that fails reverts and leaves the amount kept. The balance is cleared before the transfer, so
+    // a payee cannot take its own balance twice. The flag also stops any other claim on this order while the
+    // transfer runs: an address paid by one payee's claim that is itself a payee of the order claims its own
+    // balance in a transaction of its own (test/payouts.test.js).
+    function claimPayment(address _payee, address _to) onlyChain external returns (uint256 amount) {
+        require(!claiming, "Claim in progress");
+        require(_to != address(0), "Invalid address");
+        amount = credit[_payee];
+        require(amount > 0, "Nothing to claim");
+        credit[_payee] = 0;
+        claiming = true;
+        (bool sent, ) = payable(_to).call{value: amount}("");
+        require(sent, "Transfer failed");
+        claiming = false;
+        emit PaymentClaimed(_payee, _to, amount);
     }
     
     // The conditions of GlobalReputation.depositPayment for a non-zero amount, read from the pool

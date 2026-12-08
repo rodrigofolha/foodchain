@@ -8,10 +8,13 @@ import { ORDER_ACTORS_TOPIC } from '../../utils/orderRatings';
 import { REPUTATION_ADDRESS, DEPLOY_BLOCK } from '../../services/config';
 import { sendOneTime, oneTimeOverrides, sendFromWallet } from '../../utils/oneTimeSend';
 import { quoteGasReturn, sendGasReturn } from '../../utils/gasReturn';
-import { withdrawnTo, fundingNeeded, fundingPlan, recordedFunding, recordFunding } from '../../utils/orderFunding';
+import { withdrawnTo, fundingNeeded, fundingPlan, recordedFunding, recordFunding, settlementFee } from '../../utils/orderFunding';
 import { sendRecorded } from '../../utils/signedSend';
 import { storePaymentNote, getUnspentBalance, fetchTreeState, generateMergeWithdrawProof, syncSpentNotes, getUnspentNotes } from '../../utils/zkWithdraw';
 import { hasPendingCashouts } from '../../utils/cashout';
+import {
+  MENU, fixedOrder, resetSentOrder, isCreationLookup, creationLog, makeOrderTransaction, heldByOrder, abi, utils,
+} from './orderTotalFixture';
 
 // The card of an order that has a one-time key in this browser. The network is a stand-in:
 // no provider is opened, and what would be sent is recorded by the mocked senders.
@@ -26,6 +29,7 @@ jest.mock('ethers', () => {
   const actual = jest.requireActual('ethers');
   function JsonRpcProvider() {
     this.getGasPrice = async () => ({ toString: () => mockNode.gasPrice });
+    this.getBlock = async () => ({ baseFeePerGas: { toString: () => mockNode.baseFee } });
   }
   function Wallet(key, provider) {
     this.address = '0x00000000000000000000000000000000000000D7';
@@ -61,26 +65,36 @@ const NOW = 1760000100;
 
 function orderBlock(status, committed = WORKER) {
   // field 4 is hidden from the establishment; field 11 is the one-time address the page found
-  return ['7', JSON.stringify({ items: [{ name: 'Tapioca', quantity: 1, price: 9 }], k: 'AAECAwQFBgcICQoLDA0ODw' }),
+  // (changed 2026-11-26: the order is the fixed-width text of utils/sealedText.js)
+  return ['7', fixedOrder('AAECAwQFBgcICQoLDA0ODw'),
     FEE, status, ZERO, '0', '1760000000', String(NOW), committed, '0', '0', ONE_TIME];
 }
 
 let alerts;
+// what the order keeps for an address (Order.creditOf), in wei
+let keptCredit;
 let actorLogs;
 let ratings;
 const NOTHING = { outcome: '0', byClient: '0', byEstablishment: '0' };
 const topicOf = (address) => '0x' + '0'.repeat(24) + address.slice(2).toLowerCase();
+// (2026-11-26) the log of Order.initialize and its makeOrder transaction answer the check of the
+// order's total (orderTotalFixture.js)
 const cardWeb3 = {
+  utils: utils,
   eth: {
+    abi: abi,
+    getTransaction: (hash) => Promise.resolve(makeOrderTransaction(hash)),
     Contract: function () {
       this.methods = {
         workers: () => ({ call: () => new Promise(() => {}) }),
         orderRatings: (order, address) => ({ call: () => Promise.resolve(ratings[address.toLowerCase()] || NOTHING) }),
         reputationContract: () => ({ call: () => Promise.resolve(REPUTATION_ADDRESS) }),
         isKnownNoteRoot: () => ({ call: () => Promise.resolve(true) }),
+        creditOf: (payee) => ({ call: () => Promise.resolve(keptCredit[payee] || '0') }),
+        getPayment: () => ({ call: () => Promise.resolve(heldByOrder()) }),
       };
     },
-    getPastLogs: () => Promise.resolve(actorLogs),
+    getPastLogs: (filter) => Promise.resolve(isCreationLookup(filter) ? [creationLog(filter.address)] : actorLogs),
     getBlock: () => Promise.resolve({ timestamp: NOW + 7200 }),
   },
 };
@@ -91,7 +105,7 @@ const chain = {
 
 function card(block) {
   mockNode.order = block;
-  return <OrderCard web3={cardWeb3} logWeb3={cardWeb3} chain={chain} orderBlock={block} total={0} />;
+  return <OrderCard web3={cardWeb3} logWeb3={cardWeb3} chain={chain} orderBlock={block} total={0} menu={MENU} />;
 }
 
 function shortOfGas() {
@@ -114,9 +128,11 @@ afterAll(() => { window.location = realLocation; });
 
 beforeEach(() => {
   localStorage.clear();
+  resetSentOrder();
   // a throwaway key, made for this run only
   storeStealthKey(ONE_TIME, '0x' + require('crypto').randomBytes(32).toString('hex'));
   alerts = [];
+  keptCredit = {};
   actorLogs = [];
   ratings = {};
   mockNode.gasPrice = '1000000000';
@@ -266,6 +282,52 @@ describe('accepting an order from its one-time address', () => {
     expect(prepareCalls()).toHaveLength(1);
   }, 15000);
 
+  it('on a Chain with the settlement fee: sizes it for the gas price prepareOrder pays, withdraws it with the funding and sends both', async () => {
+    // NOTE_GAS 670,000; the gas price is 1 gwei (the latest block's base fee, 0.7 gwei, plays no part)
+    chain.methods.NOTE_GAS = () => ({ call: () => Promise.resolve('670000') });
+    mockNode.baseFee = '700000000';
+    try {
+      withdrawnTo.mockResolvedValue(0n);
+      poolAnswers();
+      storePaymentNote({ nullifier: '11', trapdoor: '12', amount: (10n ** 17n).toString(), leafIndex: 1, commitment: '77' });
+      render(card(orderBlock('ORDERED', ZERO)));
+      accept();
+      await wait(() => expect(reload).toHaveBeenCalled(), { timeout: 9000 });
+
+      const fee = settlementFee(670000, PRICE);
+      expect(fee).toBe(1005000000000000n); // 670,000 x 1 gwei x 3/2
+      expect(generateMergeWithdrawProof.mock.calls[0][0].withdrawAmount).toBe(fundingNeeded(FEE, PRICE, fee).toString());
+      expect(fundingNeeded(FEE, PRICE, fee)).toBe(3000000000000000n + fee + 4725000n * PRICE);
+      // prepareOrder sends the collateral and the fee at the legacy gas price the fee was sized for
+      expect(prepareCalls()).toHaveLength(1);
+      expect(prepareCalls()[0][3]).toEqual({ value: (3000000000000000n + fee).toString(), gasPrice: PRICE.toString() });
+    } finally {
+      delete chain.methods.NOTE_GAS;
+      delete mockNode.baseFee;
+    }
+  }, 15000);
+
+  it('on a Chain with the settlement fee: a price that changed after the funding sizes the fee again, for the price prepareOrder pays', async () => {
+    chain.methods.NOTE_GAS = () => ({ call: () => Promise.resolve('670000') });
+    try {
+      withdrawnTo.mockResolvedValue(0n);
+      poolAnswers();
+      // the gas price is 1.2 gwei once the withdrawal has been sent
+      const signed = sendRecorded.getMockImplementation();
+      sendRecorded.mockImplementation(async (...args) => { mockNode.gasPrice = (PRICE * 12n / 10n).toString(); return signed(...args); });
+      storePaymentNote({ nullifier: '11', trapdoor: '12', amount: (10n ** 17n).toString(), leafIndex: 1, commitment: '77' });
+      render(card(orderBlock('ORDERED', ZERO)));
+      accept();
+      await wait(() => expect(reload).toHaveBeenCalled(), { timeout: 9000 });
+
+      expect(generateMergeWithdrawProof.mock.calls[0][0].withdrawAmount).toBe(fundingNeeded(FEE, PRICE, settlementFee(670000, PRICE)).toString());
+      const later = PRICE * 12n / 10n;
+      expect(prepareCalls()[0][3]).toEqual({ value: (3000000000000000n + settlementFee(670000, later)).toString(), gasPrice: later.toString() });
+    } finally {
+      delete chain.methods.NOTE_GAS;
+    }
+  }, 15000);
+
   it('withdraws only what is missing when the gas price rose beyond the room since the funding', async () => {
     const paid = fundingNeeded(FEE, PRICE);
     withdrawnTo.mockResolvedValue(paid);
@@ -391,5 +453,32 @@ describe('the unused gas money of an ended order', () => {
     render(card(orderBlock('CONCLUDED')));
     fireEvent.click(await screen.findByText('Return unused gas money to the pool'));
     await screen.findByText(/its note's secrets are kept and the note is recorded when the Orders page finds it in the pool/);
+  });
+});
+
+describe('a payout the one-time address did not take (added 2026-11-26)', () => {
+  it('is shown on an ended order and claimed by the one-time address to itself, through Chain', async () => {
+    keptCredit[ONE_TIME] = '1100000000000000';
+    render(card(orderBlock('CANCELED BY CLIENT')));
+    fireEvent.click(await screen.findByText('Claim the payment'));
+    await wait(() => expect(sendOneTime.mock.calls.filter((c) => c[1] === 'claimPayment')).toHaveLength(1));
+    const call = sendOneTime.mock.calls.find((c) => c[1] === 'claimPayment');
+    expect(call[2]).toEqual([ORDER_ADDRESS, ONE_TIME]);
+    // from the one-time address, not from the main wallet
+    expect(call[0].signer.address).toBe(ONE_TIME);
+    expect(sendFromWallet).not.toHaveBeenCalled();
+    await wait(() => expect(screen.queryByText('Claim the payment')).toBeNull());
+    expect(alerts).toEqual([]);
+  });
+
+  it('is not shown when the order keeps nothing, or while the order is open', async () => {
+    const ended = render(card(orderBlock('CONCLUDED')));
+    await wait(() => {});
+    expect(screen.queryByText('Claim the payment')).toBeNull();
+    ended.unmount();
+    keptCredit[ONE_TIME] = '5';
+    render(card(orderBlock('DISPATCHED')));
+    await wait(() => {});
+    expect(screen.queryByText('Claim the payment')).toBeNull();
   });
 });

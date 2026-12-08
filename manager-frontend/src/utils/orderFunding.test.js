@@ -1,7 +1,8 @@
 /* global BigInt */
 import {
   ORDER_GAS_BUDGET, GAS_PRICE_ROOM, FUNDING_WITHDRAWAL_GAS, MERGE_WITHDRAWAL_EVENT,
-  gasBudgetWei, fundingNeeded, fundingPlan, recordFunding, recordedFunding, withdrawnTo,
+  gasBudgetWei, fundingNeeded, fundingPlan, recordFunding, recordedFunding, withdrawnTo, settlementFee, noteGasOf,
+  walletFees, walletSettlementFee,
 } from './orderFunding';
 import { withGasMargin } from './oneTimeSend';
 
@@ -96,11 +97,89 @@ describe('whether an order is funded already', () => {
 
   it('does not look at the balance: the stipend alone is never a funding', () => {
     // the customer's stipend at a high gas price can exceed the fee plus the budget; the plan
-    // only knows what the pool paid
-    expect(fundingPlan.length).toBe(3);
+    // only knows what the pool paid (and the settlement fee of now)
+    expect(fundingPlan.length).toBe(4);
     expect(fundingPlan(0n, FEE, 50000000000n).first).toBe(true);
   });
 });
+
+describe('the settlement fee', () => {
+  const NOTE_GAS = 670000;
+  const GAS_PRICE = 700000000n; // 0.7 gwei: the legacy gas price that prepareOrder pays
+
+  it('is NOTE_GAS x the gas price that prepareOrder pays x the room of the gas budget, and 0 without either', () => {
+    expect(settlementFee(NOTE_GAS, GAS_PRICE)).toBe(670000n * GAS_PRICE * 3n / 2n);
+    // numbers as the libraries give them
+    expect(settlementFee('670000', { toString: () => '7' })).toBe(7035000n);
+    expect(settlementFee(0, GAS_PRICE)).toBe(0n);
+    expect(settlementFee(NOTE_GAS, undefined)).toBe(0n);
+    expect(settlementFee(NOTE_GAS, null)).toBe(0n);
+  });
+
+  it('is at least NOTE_GAS x (2 x the latest base fee + the priority fee of the rule): the most an ending of the customer or worker dApp pays', () => {
+    // base fee 0.7 gwei, the node suggests 0.3 gwei, accepted at a legacy price of 1 gwei: 3/2 x 1 gwei = 1.5 gwei
+    // is below 2 x 0.7 + 0.3 = 1.7 gwei
+    expect(settlementFee(NOTE_GAS, 1000000000n, 700000000n, 300000000n)).toBe(670000n * 1700000000n);
+    // base fee 0.01 gwei, tip 1 gwei, accepted at 1.01 gwei: 3/2 x 1.01 = 1.515 gwei is above 1.02
+    expect(settlementFee(NOTE_GAS, 1010000000n, 10000000n, 1000000000n)).toBe(670000n * 1515000000n);
+    // no suggestion, or one below the floor: 0.001 gwei
+    expect(settlementFee(NOTE_GAS, 1000000000n, 700000000n, null)).toBe(670000n * 1500000000n);
+    expect(settlementFee(NOTE_GAS, 80000000n, 70000000n, 0)).toBe(670000n * 141000000n);
+    // a base fee as the libraries give it (a hex string, a BigNumber); none: only the room
+    expect(settlementFee(NOTE_GAS, 1000000000n, '0x29b92700', '0x11e1a300')).toBe(670000n * 1700000000n);
+    expect(settlementFee(NOTE_GAS, 1000000000n, { toString: () => '700000000' }, { toString: () => '300000000' })).toBe(670000n * 1700000000n);
+    expect(settlementFee(NOTE_GAS, 1000000000n, { toString: () => undefined }, null)).toBe(670000n * 1500000000n);
+  });
+
+  it('from the main wallet: the fee settings of the rule, and the fee for the highest gas price they allow', () => {
+    // twice the base fee plus the node's suggestion (1 gwei)
+    const fees = walletFees({ baseFeePerGas: 2000000000 }, 0, '0x3b9aca00');
+    expect(fees.most).toBe(2n * 2000000000n + 1000000000n);
+    expect(fees.overrides).toEqual({ maxFeePerGas: '5000000000', maxPriorityFeePerGas: '1000000000' });
+    expect(walletSettlementFee(NOTE_GAS, fees)).toBe(670000n * 5000000000n * 3n / 2n);
+    // without a suggestion: the floor
+    expect(walletFees({ baseFeePerGas: 2000000000 }, 0, null).overrides).toEqual({ maxFeePerGas: '4001000000', maxPriorityFeePerGas: '1000000' });
+    // a network without a base fee: the legacy gas price
+    const legacy = walletFees({}, '3000000000');
+    expect(legacy.overrides).toEqual({ gasPrice: '3000000000' });
+    expect(legacy.most).toBe(3000000000n);
+    expect(walletSettlementFee(NOTE_GAS, legacy)).toBe(670000n * 3000000000n * 3n / 2n);
+    expect(walletSettlementFee(0, fees)).toBe(0n);
+    expect(walletSettlementFee(NOTE_GAS, null)).toBe(0n);
+  });
+
+  it('is read from Chain when its ABI has NOTE_GAS, and is 0 for a Chain from before the fee', async () => {
+    expect(await noteGasOf({ methods: { NOTE_GAS: () => ({ call: async () => '670000' }) } })).toBe(670000n);
+    expect(await noteGasOf({ methods: {} })).toBe(0n);
+    expect(await noteGasOf(null)).toBe(0n);
+  });
+
+  it('is 0 when the ABI has NOTE_GAS but the Chain at the address does not answer it', async () => {
+    expect(await noteGasOf({ methods: { NOTE_GAS: () => ({ call: async () => { throw new Error("Returned values aren't valid, did it run Out of Gas?"); } }) } })).toBe(0n);
+    expect(await noteGasOf({ methods: { NOTE_GAS: () => ({ call: async () => null }) } })).toBe(0n);
+    expect(await noteGasOf({ methods: { NOTE_GAS: () => ({ call: async () => '0x' }) } })).toBe(0n);
+  });
+
+  it('is withdrawn with the first funding, and counted when a funding was mined before', () => {
+    const fee = settlementFee(NOTE_GAS, PRICE);
+    expect(fundingNeeded(FEE, PRICE, fee)).toBe(FEE + fee + 4725000n * PRICE);
+    expect(fundingNeeded(FEE, PRICE, 0n)).toBe(fundingNeeded(FEE, PRICE));
+    expect(fundingPlan(0n, FEE, PRICE, fee)).toEqual({ withdraw: FEE + fee + 4725000n * PRICE, first: true });
+    // a funding with the fee is not withdrawn again, also after a rise of the price that the room covers.
+    // The fee grows with the price too, so here the room covers 37 % rather than 50 %.
+    const paid = fundingNeeded(FEE, PRICE, fee);
+    expect(fundingPlan(paid, FEE, PRICE, fee).withdraw).toBe(0n);
+    const at = (percent) => fundingPlan(paid, FEE, PRICE * percent / 100n, settlementFee(NOTE_GAS, PRICE * percent / 100n));
+    expect(at(137n).withdraw).toBe(0n);
+    const rise = PRICE * 138n / 100n;
+    expect(at(138n)).toEqual({ withdraw: fundingNeeded(FEE, rise, settlementFee(NOTE_GAS, rise)) - paid + rise * BigInt(FUNDING_WITHDRAWAL_GAS), first: false });
+    expect(fundingPlan(paid, FEE, PRICE * 15n / 10n, 0n).withdraw).toBe(0n);
+    // a fee larger than what was paid for it, beyond the room: only what is missing
+    const plan = fundingPlan(FEE + 3150000n * PRICE, FEE, PRICE, fee);
+    expect(plan).toEqual({ withdraw: fee + 1575000n * PRICE + PRICE * BigInt(FUNDING_WITHDRAWAL_GAS), first: false });
+  });
+});
+
 
 describe('what the pool paid to an address', () => {
   const topic = '0x' + '0'.repeat(24) + ADDRESS.slice(2).toLowerCase();

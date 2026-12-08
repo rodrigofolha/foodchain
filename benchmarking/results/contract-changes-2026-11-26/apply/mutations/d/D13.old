@@ -1,0 +1,1 @@
+const orderOptions = await withEstimatedGas(order, Object.assign({ from: accounts[0], value: orderTotal }, await feeOptions(web3)));

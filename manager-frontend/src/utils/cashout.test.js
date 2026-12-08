@@ -10,7 +10,7 @@ import {
   computeNullifierHash, computePaymentCommitment, computePaymentLeaf, fetchTreeState, generateMergeWithdrawProof,
 } from './zkWithdraw';
 import { deploymentKey } from './deploymentStorage';
-import { recordedFunding, fundingPlan } from './orderFunding';
+import { recordedFunding, fundingPlan, recordFunding, totalFunded, recordReturn, totalReturned } from './orderFunding';
 
 // The proof and the log scan are replaced; the note records and the planning are the real ones.
 jest.mock('./zkWithdraw', () => {
@@ -62,10 +62,11 @@ function walk(notes, steps) {
 }
 
 describe('policy', () => {
-  it('defaults to the values measured in the paper: 10 currency units, every 5 revenue notes', () => {
-    expect(CASHOUT_POLICY).toEqual({ denominationUsd: 10, everyNotes: 5 });
+  // Changed 2026-11-26: the denomination is 1,000 currency units, the same for every establishment
+  it('defaults to 1,000 currency units, every 5 revenue notes', () => {
+    expect(CASHOUT_POLICY).toEqual({ denominationUsd: 1000, everyNotes: 5 });
     // 1 U$ = 10^15 wei
-    expect(denominationWei(CASHOUT_POLICY)).toBe(10n ** 16n);
+    expect(denominationWei(CASHOUT_POLICY)).toBe(10n ** 18n);
     expect(denominationWei({ denominationUsd: 2.5 })).toBe(25n * 10n ** 14n);
   });
 });
@@ -289,7 +290,7 @@ describe('revenue summary and ledger', () => {
   beforeEach(() => localStorage.clear());
 
   it('counts the notes received from orders, spent or not, and nothing else', () => {
-    expect(getCashoutState()).toEqual({ revenueCount: 0, revenueWei: '0', countedNotes: 0, cashedOutWei: '0', open: false, withdrawals: [] });
+    expect(getCashoutState()).toEqual({ revenueCount: 0, revenueWei: '0', fundedWei: '0', countedNotes: 0, cashedOutWei: '0', fundedBaseWei: '0', open: false, withdrawals: [] });
     storePaymentNote(note(usd(500))); // a deposit
     storeRevenue([usd(20), usd(30)]);
     // accepted, not ended yet
@@ -867,3 +868,102 @@ describe('a withdrawal that never settles', () => {
     expect(node.broadcasts).toEqual([]);
   });
 });
+
+// Added 2026-11-26: what can be cashed out leaves in the pool what the fundings of the orders took from it
+describe('the float', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('subtracts what the fundings took from the pool (collateral, settlement fee, gas money)', () => {
+    const revenue = [note(usd(23)), note(usd(18)), note(usd(3)), note(usd(3)), note(usd(3))];
+    const pool = [note(usd(480))].concat(revenue);
+    // five orders, each funded with U$3 of collateral and U$1 of gas money
+    const state = stateOf(revenue, { fundedWei: usd(20).toString() });
+    expect(cashoutStatus(pool, POLICY, state)).toMatchObject({ cashableWei: usd(30), withdrawals: 3, leftoverWei: 0n });
+    // without the fundings the whole revenue would be cashable
+    expect(cashoutStatus(pool, POLICY, stateOf(revenue)).cashableWei).toBe(usd(50));
+    // fundings beyond the revenue: nothing, never less than 0
+    expect(cashoutStatus(pool, POLICY, stateOf(revenue, { fundedWei: usd(60).toString() })).cashableWei).toBe(0n);
+    // the fundings settled by a withdrawal of everything no longer count
+    expect(cashoutStatus(pool, POLICY, stateOf(revenue, { fundedWei: usd(60).toString(), fundedBaseWei: usd(40).toString() })).cashableWei).toBe(usd(30));
+  });
+
+  it('reads the fundings this browser recorded', () => {
+    recordFunding('0x00000000000000000000000000000000000000a1', usd(4).toString());
+    recordFunding('0x00000000000000000000000000000000000000a2', usd(4.5).toString());
+    recordFunding('0x00000000000000000000000000000000000000a1', usd(0.5).toString());
+    expect(totalFunded()).toBe(usd(9));
+    expect(getCashoutState()).toMatchObject({ fundedWei: usd(9).toString(), fundedBaseWei: '0' });
+  });
+
+  // Added 2026-11-26: what the one-time addresses deposit back into the pool counts against the fundings
+  it('counts what the one-time addresses returned to the pool against the fundings, once per note', () => {
+    recordFunding('0x00000000000000000000000000000000000000a1', usd(9).toString());
+    recordReturn('111', usd(1.5).toString());
+    recordReturn('222', usd(0.5).toString());
+    recordReturn('111', usd(1.5).toString()); // the same note again
+    expect(totalReturned()).toBe(usd(2));
+    expect(getCashoutState()).toMatchObject({ fundedWei: usd(7).toString() });
+  });
+
+  it('lets the returned money be cashed out, also when it is more than the fundings', () => {
+    const revenue = [note(usd(23)), note(usd(18)), note(usd(3)), note(usd(3)), note(usd(3))];
+    const returns = [note(usd(4)), note(usd(6))];
+    const pool = [note(usd(480))].concat(revenue, returns);
+    // fundings of U$20, of which U$10 came back: U$50 - U$10
+    expect(cashoutStatus(pool, POLICY, stateOf(revenue, { fundedWei: usd(10).toString() })).cashableWei).toBe(usd(40));
+    // the addresses brought back U$5 more than they received (what was left of the stipends)
+    expect(cashoutStatus(pool, POLICY, stateOf(revenue, { fundedWei: usd(-5).toString() })).cashableWei).toBe(usd(55));
+  });
+
+  // A pool funded once with F: each order takes the collateral c and the gas money g, pays back its
+  // revenue note (the price p and c) and, later, part r of g. The cash-out runs after every order.
+  // rule: 'net' (the dApp's: the fundings less what came back), 'gross' (the fundings only) or
+  // 'none' (the whole revenue cashable)
+  function simulate(rule, orders) {
+    const F = usd(200), c = usd(3), g = usd(1.2), r = usd(0.4), p = usd(27);
+    let pool = F, funded = 0n, returned = 0n, revenue = 0n, cashed = 0n, count = 0, lowest = F;
+    const policy = { denominationUsd: 10, everyNotes: 1 };
+    for (let i = 0; i < orders; i++) {
+      pool -= c + g; funded += c + g;
+      lowest = pool < lowest ? pool : lowest;
+      pool += p + c; revenue += p + c; count += 1;
+      pool += r; returned += r;
+      const counted = rule === 'net' ? funded - returned : rule === 'gross' ? funded : 0n;
+      const status = cashoutStatus([{ nullifier: 'pool', amount: pool.toString() }], policy, {
+        revenueCount: count, revenueWei: revenue.toString(), fundedWei: counted.toString(),
+        countedNotes: count - 1, cashedOutWei: cashed.toString(), open: false,
+      });
+      pool -= status.cashoutWei; cashed += status.cashoutWei;
+    }
+    return { F: F, lowest: lowest, pool: pool, cashed: cashed, perOrder: c + g, returned: returned, D: usd(policy.denominationUsd) };
+  }
+
+  it('keeps the float in the pool over many orders, so it needs no top-up that follows the orders', () => {
+    const run = simulate('net', 500);
+    // before each funding the pool holds at least the float: the funding never needs a deposit
+    expect(run.lowest >= run.F - run.perOrder).toBe(true);
+    expect(run.pool >= run.F).toBe(true);
+    // and the revenue less the gas used still goes to the wallet: what stays beyond the float is
+    // less than one withdrawal
+    expect(run.cashed > 0n).toBe(true);
+    expect(run.pool - run.F < run.D).toBe(true);
+    // without counting what came back, the returned money would stay in the pool for good
+    const gross = simulate('gross', 500);
+    expect(gross.pool - gross.F >= gross.returned - gross.D).toBe(true);
+    expect(gross.returned >= 10n * gross.D).toBe(true);
+    // with the earlier rule (the whole revenue cashable) the float runs out
+    expect(simulate('none', 500).lowest < 0n).toBe(true);
+  });
+
+  it('settles the fundings when everything is withdrawn', async () => {
+    const pool = fakePool();
+    storePaymentNote(note(usd(50)));
+    storeRevenue([usd(4), usd(3)]);
+    recordFunding('0x00000000000000000000000000000000000000a1', usd(2).toString());
+    recordReturn('333', usd(0.5).toString());
+    await run(pool, { all: true });
+    expect(getCashoutLedger()).toMatchObject({ cashedOutWei: usd(7).toString(), fundedBaseWei: usd(1.5).toString() });
+    expect(cashoutStatus(getUnspentNotes(), POLICY, getCashoutState()).cashableWei).toBe(0n);
+  });
+});
+

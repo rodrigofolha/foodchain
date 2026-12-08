@@ -1,0 +1,1 @@
+      await sendFromStealth('claimPayment', [credit.order, credit.payee]);

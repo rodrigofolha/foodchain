@@ -1,0 +1,38 @@
+FAIL src/Components/OrderItem/OrderItem.test.js
+  OrderItem: taking an order
+    ✓ sends confirmIntention with the node's estimate and its margin, never a fixed limit (43 ms)
+    ✓ sends nothing, shows the contract's reason and prints a message, not the error object (13 ms)
+  OrderItem: the fees of the commitment (added 2026-11-26)
+    ✕ gives confirmIntention to the wallet with the dApps' fee rule: EIP-1559 fields, no gas price, the estimate made with the same fees (10 ms)
+
+  ● OrderItem: the fees of the commitment (added 2026-11-26) › gives confirmIntention to the wallet with the dApps' fee rule: EIP-1559 fields, no gas price, the estimate made with the same fees
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 2
+    + Received  + 0
+
+      Array [
+        "estimate",
+        Object {
+          "from": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+    -     "maxFeePerGas": "0x7d2b7500",
+    -     "maxPriorityFeePerGas": "0x5f5e100",
+        },
+      ]
+
+      114 |     fireEvent.click(screen.getByText('Accept delivery'));
+      115 |     await waitFor(() => expect(history.push).toHaveBeenCalledWith('/user'));
+    > 116 |     expect(trace[0]).toEqual(['estimate', Object.assign({ from: WORKER }, FEES)]);
+          |                      ^
+      117 |     expect(trace.filter((entry) => entry[0] === 'confirmIntention')).toEqual([]);
+      118 |     const sent = rpc.filter((r) => r[0] === 'eth_sendTransaction').map((r) => r[1][0]);
+      119 |     expect(sent).toEqual([Object.assign({ from: WORKER, to: '0x00000000000000000000000000000000000000cc', data: '0xc0', gas: '0x' + (1170647).toString(16) }, FEES)]);
+
+      at Object.<anonymous> (src/Components/OrderItem/OrderItem.test.js:116:22)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 2 passed, 3 total
+Snapshots:   0 total
+Time:        1.081 s, estimated 2 s
+Ran all test suites matching /src\/Components\/OrderItem/i.

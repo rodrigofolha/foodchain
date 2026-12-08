@@ -1,0 +1,7 @@
+# Raw tool output kept for the record on this machine and not for publication: the suite logs carry the titles
+# of older test files, and Slither's reports carry its own reference links.
+logs/
+review/
+slither-*.txt
+apply/logs/
+apply/mutations/c/*.log

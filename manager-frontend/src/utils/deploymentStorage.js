@@ -19,8 +19,10 @@ export const DEPLOYMENT_KEYS = [
   'poolCashoutLedger',      // what was cashed out so far (cashout.js)
   'orderFundings',          // what the pool paid to each order's one-time address (orderFunding.js)
   'gasReturns',             // unused gas money sent back to the pool, not recorded yet (gasReturn.js)
+  'gasReturned',            // what each mined return deposited back into the pool, by commitment (orderFunding.js)
   'poolDeposits',           // deposits handed to the wallet, not recorded yet (poolDeposit.js)
   'pickupConfirmations',    // checked pickup confirmations, by order number (pickupKeyDisplay.js)
+  'gridShifts',             // the difference between each accepted order's total and the prices (orderTotal.js)
   'restaurantOrderSecrets', // rating secrets of older orders, by order number (not read)
 ];
 

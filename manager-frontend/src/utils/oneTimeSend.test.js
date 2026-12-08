@@ -91,6 +91,20 @@ describe('a transaction from an order one-time address', () => {
     expect(node.sent).toHaveLength(0);
   });
 
+  it('sends at a gas price given with the call (prepareOrder with a settlement fee sized for it), and checks the balance at that price', async () => {
+    const given = 2n * PRICE;
+    const node = oneTime({ balance: 10n ** 16n, gasPrice: PRICE, estimate: 500000 });
+    expect(await oneTimeOverrides(node.contract, 'cancelOrder', ['0xorder'], { value: '7', gasPrice: given.toString() }))
+      .toEqual({ gasLimit: '600000', gasPrice: given.toString(), value: '7' });
+    // the estimate is still asked without a gas price
+    expect(node.estimates[0][1]).toEqual({ value: '7' });
+    node.balance = 600000n * given + 6n;
+    const err = await sendOneTime(node.contract, 'cancelOrder', ['0xorder'], { value: '7', gasPrice: given.toString() }).catch((e) => e);
+    expect(isShortOfGasError(err)).toBe(true);
+    expect(err.missing).toBe(1n);
+    expect(node.sent).toHaveLength(0);
+  });
+
   it('sends nothing when the balance does not cover limit times price, and says what is missing', async () => {
     // 1.6 million gas at 1.5 gwei is 0.0024 ETH; the address holds 0.002
     const node = oneTime({ balance: 2n * 10n ** 15n, gasPrice: PRICE, estimate: 1333334 });

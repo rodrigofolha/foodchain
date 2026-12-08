@@ -1,0 +1,1 @@
+      await sendWithFees(web3, chain, claim, { from: accounts[0] }, withEstimatedGas);

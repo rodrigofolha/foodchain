@@ -1,0 +1,1 @@
+        let result = await sendWithFees(web3, chain, delivery, { from: accounts[0] }, withEstimatedGas);

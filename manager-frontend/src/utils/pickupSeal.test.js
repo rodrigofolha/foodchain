@@ -10,6 +10,8 @@ import {
   openDetails,
   parseEstablishmentOrder,
   parseWorkerPayload,
+  OPEN_PICKUP_SECRET,
+  openPickupKeyFor,
 } from './pickupSeal';
 
 // Fixed vectors, computed once outside this module with tweetnacl and Node's
@@ -255,5 +257,24 @@ describe('parseWorkerPayload', () => {
     expect(parseWorkerPayload('{"restaurantId":3}')).toEqual({ deliveryAddress: '{"restaurantId":3}' });
     expect(parseWorkerPayload('{"restaurantId":3,"s":"abc"}')).toEqual({ deliveryAddress: '{"restaurantId":3,"s":"abc"}' });
     expect(parseWorkerPayload('[1,2]')).toEqual({ deliveryAddress: '[1,2]' });
+  });
+});
+
+// Added 2026-11-26: the public pickup secret of the orders whose customer does not hold one
+describe('openPickupKeyFor', () => {
+  const W1 = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
+  const W2 = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC';
+  it('is the pickup key of 16 zero bytes, bound to the order and the worker', () => {
+    expect(isPickupSecret(OPEN_PICKUP_SECRET)).toBe(true);
+    expect(Buffer.from(OPEN_PICKUP_SECRET, 'base64')).toEqual(Buffer.alloc(16));
+    expect(openPickupKeyFor('7', W1)).toBe(pickupKeyFor(OPEN_PICKUP_SECRET, '7', W1));
+    expect(isPickupKey(openPickupKeyFor('7', W1))).toBe(true);
+    expect(openPickupKeyFor('7', W2)).not.toBe(openPickupKeyFor('7', W1));
+    expect(openPickupKeyFor('8', W1)).not.toBe(openPickupKeyFor('7', W1));
+  });
+  it('opens what it sealed only with the same s', () => {
+    const { s, sealed } = sealDetails(openPickupKeyFor('7', W1), { deliveryAddress: 'Rua A', items: [] });
+    expect(openDetails(openPickupKeyFor('7', W1), s, sealed)).toEqual({ deliveryAddress: 'Rua A', items: [] });
+    expect(() => openDetails(openPickupKeyFor('7', W1), newPickupSecret(), sealed)).toThrow('PICKUP_KEY_MISMATCH');
   });
 });

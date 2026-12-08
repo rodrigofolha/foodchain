@@ -20,6 +20,7 @@ import { hasPendingPoolDeposits, reconcilePoolDeposits } from '../../utils/poolD
 import { keepChainOrders } from '../../utils/orderCheck';
 import { candidateOrdersFromLogs } from '../../utils/orderLogs';
 import { chainOrderLogs } from '../../utils/chainLogs';
+import { runningShift, runningShiftText } from '../../utils/orderTotal';
 
 
 export default function Orders() {
@@ -33,6 +34,29 @@ export default function Orders() {
   const {web3, interact, chain, logWeb3} = useWeb3();
 
   const ACTIVE_STATUSES = ['ORDERED', 'PREPARATION', 'WAITING', 'DISPATCHED'];
+
+  // The establishment's own menu and id, for the check of each order's total before it is
+  // accepted (orderTotal.js); null until read, or when the server did not answer
+  const [menu, setMenu] = useState(null);
+  useEffect(() => {
+    let stale = false;
+    (async () => {
+      try {
+        const headers = { authorization: localStorage.getItem('authorization') };
+        const [restaurant, items] = await Promise.all([
+          api.get('/manager/restaurant', { headers: headers }),
+          api.get('/manager/items', { headers: headers }),
+        ]);
+        const own = restaurant.data && restaurant.data.restaurant ? restaurant.data.restaurant : restaurant.data;
+        if (!stale && Array.isArray(items.data)) {
+          setMenu({ restaurantId: own && own.id !== undefined ? own.id : null, items: items.data });
+        }
+      } catch (err) {
+        console.warn('[Orders] The menu could not be read:', (err && err.message) || err);
+      }
+    })();
+    return () => { stale = true; };
+  }, []);
 
   // Store the note of each order that paid the establishment (read-only calls, no wallet
   // popup). An order pays in the transaction that ends it, in any ending: the payment plus the
@@ -240,6 +264,8 @@ export default function Orders() {
         <h2>Orders</h2>
     </TitleSection>
 
+    <p data-testid="grid-shift" style={{fontSize: '13px', color: '#555', margin: '0 0 10px'}}>{runningShiftText(runningShift())}</p>
+
     <FilterTabs>
       <FilterTab active={filterTab === 'active'} onClick={() => setFilterTab('active')}>
         Active
@@ -267,6 +293,7 @@ export default function Orders() {
             orderBlock={orderBlock}
             web3={web3}
             logWeb3={logWeb3}
+            menu={menu}
             total={parseInt(orderBlock[2])}
           />
         ))}

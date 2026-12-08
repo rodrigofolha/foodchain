@@ -98,7 +98,7 @@ describe('what a browser keeps of one deployment', () => {
       expect(getPaymentNotes()).toEqual([]);
       expect(hasPendingCashouts()).toBe(false);
       expect(countSetAsideCashouts()).toBe(0);
-      expect(getCashoutLedger()).toEqual({ countedNotes: 0, cashedOutWei: '0', open: false, withdrawals: [] });
+      expect(getCashoutLedger()).toEqual({ countedNotes: 0, cashedOutWei: '0', fundedBaseWei: '0', open: false, withdrawals: [] });
       expect(getRevenueSummary()).toEqual({ revenueCount: 0, revenueWei: '0' });
       expect(storedPickupConfirmation('7', WORKER)).toBeNull();
       expect(recordedFunding(WORKER)).toBe(0n);

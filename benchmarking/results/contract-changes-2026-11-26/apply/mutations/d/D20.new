@@ -1,0 +1,1 @@
+        let result = await cancellation.send(await withEstimatedGas(cancellation, { from: accounts[0] }));

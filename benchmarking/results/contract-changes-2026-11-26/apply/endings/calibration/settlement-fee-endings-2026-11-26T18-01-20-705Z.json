@@ -1,0 +1,3549 @@
+{
+ "generatedAt": "2026-11-26T18:01:20.705Z",
+ "network": "hardhat",
+ "hardfork": "osaka",
+ "noteGas": "670000",
+ "feeRule": "fixed",
+ "tipWei": "0",
+ "priceWei": "1000000000",
+ "baseFeeWei": "1000000000",
+ "settlementFeeWei": "1005000000000000",
+ "capWei": "670000000000000",
+ "rule": "B: exact reimbursement for every sender",
+ "builds": [
+  {
+   "key": "hasher",
+   "kind": "nofee",
+   "feeWei": "0",
+   "noteGas": "0"
+  },
+  {
+   "key": "ruleb",
+   "kind": "ruleb",
+   "feeWei": "1005000000000000",
+   "noteGas": "670000"
+  },
+  {
+   "key": "fee",
+   "kind": "patched",
+   "feeWei": "1005000000000000",
+   "noteGas": "670000"
+  }
+ ],
+ "endings": [
+  {
+   "key": "PREPARATION, customer cancels",
+   "steps": [],
+   "end": [
+    "cancel",
+    "customer"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "PREPARATION, establishment cancels",
+   "steps": [],
+   "end": [
+    "cancel",
+    "establishment"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "PREPARATION timeout",
+   "steps": [
+    "wait"
+   ],
+   "end": [
+    "cancel",
+    "customer"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "PREPARATION timeout, sent by the establishment",
+   "steps": [
+    "wait"
+   ],
+   "end": [
+    "cancel",
+    "establishment"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "reopened, customer cancels",
+   "steps": [
+    "commit:1",
+    "leave"
+   ],
+   "end": [
+    "cancel",
+    "customer"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "reopened, establishment cancels",
+   "steps": [
+    "commit:1",
+    "leave"
+   ],
+   "end": [
+    "cancel",
+    "establishment"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "reopened, timeout",
+   "steps": [
+    "commit:1",
+    "leave",
+    "wait"
+   ],
+   "end": [
+    "cancel",
+    "customer"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "WAITING, customer cancels",
+   "steps": [
+    "commit:1"
+   ],
+   "end": [
+    "cancel",
+    "customer"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "WAITING, establishment cancels",
+   "steps": [
+    "commit:1"
+   ],
+   "end": [
+    "cancel",
+    "establishment"
+   ],
+   "fee": "establishment"
+  },
+  {
+   "key": "WAITING timeout",
+   "steps": [
+    "commit:1",
+    "wait"
+   ],
+   "end": [
+    "cancel",
+    "customer"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "WAITING timeout, sent by the establishment",
+   "steps": [
+    "commit:1",
+    "wait"
+   ],
+   "end": [
+    "cancel",
+    "establishment"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "WAITING timeout, sent by the worker",
+   "steps": [
+    "commit:1",
+    "wait"
+   ],
+   "end": [
+    "cancel",
+    "1"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "WAITING, second worker withdraws",
+   "steps": [
+    "commit:1",
+    "leave",
+    "commit:2"
+   ],
+   "end": [
+    "cancel",
+    "2"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "DISPATCHED, worker cancels (leaves after pickup)",
+   "steps": [
+    "commit:1",
+    "pickup:1"
+   ],
+   "end": [
+    "cancel",
+    "1"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "DISPATCHED timeout",
+   "steps": [
+    "commit:1",
+    "pickup:1",
+    "wait"
+   ],
+   "end": [
+    "cancel",
+    "customer"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "DISPATCHED timeout, sent by the establishment",
+   "steps": [
+    "commit:1",
+    "pickup:1",
+    "wait"
+   ],
+   "end": [
+    "cancel",
+    "establishment"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "DISPATCHED timeout, sent by the worker",
+   "steps": [
+    "commit:1",
+    "pickup:1",
+    "wait"
+   ],
+   "end": [
+    "cancel",
+    "1"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "DISPATCHED, customer cancels",
+   "steps": [
+    "commit:1",
+    "pickup:1"
+   ],
+   "end": [
+    "cancel",
+    "customer"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "DISPATCHED, establishment cancels",
+   "steps": [
+    "commit:1",
+    "pickup:1"
+   ],
+   "end": [
+    "cancel",
+    "establishment"
+   ],
+   "fee": "establishment"
+  },
+  {
+   "key": "contested, against the customer",
+   "steps": [
+    "commit:1",
+    "pickup:1"
+   ],
+   "end": [
+    "contest:customer",
+    "establishment"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "contested, against the worker",
+   "steps": [
+    "commit:1",
+    "pickup:1"
+   ],
+   "end": [
+    "contest:worker",
+    "establishment"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "delivered",
+   "steps": [
+    "commit:1",
+    "pickup:1"
+   ],
+   "end": [
+    "deliver",
+    "1"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "WAITING timeout, worker without a record",
+   "steps": [
+    "commit:new",
+    "wait"
+   ],
+   "end": [
+    "cancel",
+    "customer"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "WAITING, second worker withdraws, worker without a record",
+   "steps": [
+    "commit:1",
+    "leave",
+    "commit:new"
+   ],
+   "end": [
+    "cancel",
+    "new"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "DISPATCHED, worker cancels, worker without a record",
+   "steps": [
+    "commit:new",
+    "pickup:new"
+   ],
+   "end": [
+    "cancel",
+    "new"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "DISPATCHED timeout, worker without a record",
+   "steps": [
+    "commit:new",
+    "pickup:new",
+    "wait"
+   ],
+   "end": [
+    "cancel",
+    "customer"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "contested, against the worker, worker without a record",
+   "steps": [
+    "commit:new",
+    "pickup:new"
+   ],
+   "end": [
+    "contest:worker",
+    "establishment"
+   ],
+   "fee": "sender"
+  },
+  {
+   "key": "delivered, worker without a record",
+   "steps": [
+    "commit:new",
+    "pickup:new"
+   ],
+   "end": [
+    "deliver",
+    "new"
+   ],
+   "fee": "sender"
+  }
+ ],
+ "results": {
+  "hasher": {
+   "rows": [
+    {
+     "key": "PREPARATION, customer cancels",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 95150,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 690928,
+      "receivedWei": "100000000000000000",
+      "notes": 1,
+      "leaf": 1,
+      "prepareGas": 137380,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "PREPARATION, establishment cancels",
+     "sender": "establishment",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 95452,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 676630,
+      "receivedWei": "0",
+      "notes": 1,
+      "leaf": 2,
+      "prepareGas": 137380,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "PREPARATION timeout",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 95076,
+      "receivedWei": "1100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 692933,
+      "receivedWei": "1100000000000000000",
+      "notes": 1,
+      "leaf": 3,
+      "prepareGas": 137380,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "PREPARATION timeout, sent by the establishment",
+     "sender": "establishment",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 95214,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 676392,
+      "receivedWei": "0",
+      "notes": 1,
+      "leaf": 4,
+      "prepareGas": 137380,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "reopened, customer cancels",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 97377,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": 91977
+     },
+     "with": {
+      "gasUsed": 678119,
+      "receivedWei": "100000000000000000",
+      "notes": 1,
+      "leaf": 5,
+      "prepareGas": 137368,
+      "leaveGas": 91965
+     }
+    },
+    {
+     "key": "reopened, establishment cancels",
+     "sender": "establishment",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 97679,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": 91977
+     },
+     "with": {
+      "gasUsed": 680933,
+      "receivedWei": "0",
+      "notes": 1,
+      "leaf": 6,
+      "prepareGas": 137380,
+      "leaveGas": 91977
+     }
+    },
+    {
+     "key": "reopened, timeout",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 97303,
+      "receivedWei": "1100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": 91977
+     },
+     "with": {
+      "gasUsed": 697236,
+      "receivedWei": "1100000000000000000",
+      "notes": 1,
+      "leaf": 7,
+      "prepareGas": 137380,
+      "leaveGas": 91977
+     }
+    },
+    {
+     "key": "WAITING, customer cancels",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 103094,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 681769,
+      "receivedWei": "0",
+      "notes": 1,
+      "leaf": 8,
+      "prepareGas": 137380,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "WAITING, establishment cancels",
+     "sender": "establishment",
+     "fee": "establishment",
+     "without": {
+      "gasUsed": 103319,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 103319,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 137368,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "WAITING timeout",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 137266,
+      "receivedWei": "1100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 713520,
+      "receivedWei": "1100000000000000000",
+      "notes": 1,
+      "leaf": 9,
+      "prepareGas": 137380,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "WAITING timeout, sent by the establishment",
+     "sender": "establishment",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 137404,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 716146,
+      "receivedWei": "0",
+      "notes": 1,
+      "leaf": 10,
+      "prepareGas": 137368,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "WAITING timeout, sent by the worker",
+     "sender": "worker",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 140781,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 719114,
+      "receivedWei": "0",
+      "notes": 1,
+      "leaf": 11,
+      "prepareGas": 137380,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "WAITING, second worker withdraws",
+     "sender": "worker",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 143520,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117096,
+      "leaveGas": 91965
+     },
+     "with": {
+      "gasUsed": 719786,
+      "receivedWei": "0",
+      "notes": 1,
+      "leaf": 12,
+      "prepareGas": 137380,
+      "leaveGas": 91977
+     }
+    },
+    {
+     "key": "DISPATCHED, worker cancels (leaves after pickup)",
+     "sender": "worker",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 141774,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 720107,
+      "receivedWei": "0",
+      "notes": 1,
+      "leaf": 13,
+      "prepareGas": 137380,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "DISPATCHED timeout",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 137750,
+      "receivedWei": "1100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 716083,
+      "receivedWei": "1100000000000000000",
+      "notes": 1,
+      "leaf": 14,
+      "prepareGas": 137380,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "DISPATCHED timeout, sent by the establishment",
+     "sender": "establishment",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 137888,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 737900,
+      "receivedWei": "0",
+      "notes": 1,
+      "leaf": 15,
+      "prepareGas": 137380,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "DISPATCHED timeout, sent by the worker",
+     "sender": "worker",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 141265,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 715440,
+      "receivedWei": "0",
+      "notes": 1,
+      "leaf": 16,
+      "prepareGas": 137380,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "DISPATCHED, customer cancels",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 103317,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 684071,
+      "receivedWei": "0",
+      "notes": 1,
+      "leaf": 17,
+      "prepareGas": 137380,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "DISPATCHED, establishment cancels",
+     "sender": "establishment",
+     "fee": "establishment",
+     "without": {
+      "gasUsed": 103542,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 103542,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 137368,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "contested, against the customer",
+     "sender": "establishment",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 92771,
+      "receivedWei": "1100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117096,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 676034,
+      "receivedWei": "0",
+      "notes": 1,
+      "leaf": 18,
+      "prepareGas": 137368,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "contested, against the worker",
+     "sender": "establishment",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 131919,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 712761,
+      "receivedWei": "0",
+      "notes": 1,
+      "leaf": 19,
+      "prepareGas": 137380,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "delivered",
+     "sender": "worker",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 139971,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 716222,
+      "receivedWei": "100000000000000000",
+      "notes": 1,
+      "leaf": 20,
+      "prepareGas": 137380,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "WAITING timeout, worker without a record",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 154366,
+      "receivedWei": "1100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 732699,
+      "receivedWei": "1100000000000000000",
+      "notes": 1,
+      "leaf": 21,
+      "prepareGas": 137368,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "WAITING, second worker withdraws, worker without a record",
+     "sender": "worker",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 160632,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": 91977
+     },
+     "with": {
+      "gasUsed": 738965,
+      "receivedWei": "0",
+      "notes": 1,
+      "leaf": 22,
+      "prepareGas": 137380,
+      "leaveGas": 91977
+     }
+    },
+    {
+     "key": "DISPATCHED, worker cancels, worker without a record",
+     "sender": "worker",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 158874,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 739286,
+      "receivedWei": "0",
+      "notes": 1,
+      "leaf": 23,
+      "prepareGas": 137380,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "DISPATCHED timeout, worker without a record",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 154850,
+      "receivedWei": "1100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 731104,
+      "receivedWei": "1100000000000000000",
+      "notes": 1,
+      "leaf": 24,
+      "prepareGas": 137380,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "contested, against the worker, worker without a record",
+     "sender": "establishment",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 149007,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117096,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 729861,
+      "receivedWei": "0",
+      "notes": 1,
+      "leaf": 25,
+      "prepareGas": 137380,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "delivered, worker without a record",
+     "sender": "worker",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 157071,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117108,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 735413,
+      "receivedWei": "100000000000000000",
+      "notes": 1,
+      "leaf": 26,
+      "prepareGas": 137380,
+      "leaveGas": null
+     }
+    }
+   ],
+   "deployGas": {
+    "hasher": 5152862,
+    "feedbackVerifier": null,
+    "mergeWithdrawVerifier": null,
+    "reputation": 3152164,
+    "util": 882183,
+    "storage": 489610,
+    "chain": 4049304
+   }
+  },
+  "ruleb": {
+   "rows": [
+    {
+     "key": "PREPARATION, customer cancels",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 95452,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 708549,
+      "receivedWei": "100613090000000000",
+      "notes": 1,
+      "leaf": 1,
+      "prepareGas": 138054,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "PREPARATION, establishment cancels",
+     "sender": "establishment",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 95754,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 684404,
+      "receivedWei": "670000000000000",
+      "notes": 1,
+      "leaf": 2,
+      "prepareGas": 138054,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "PREPARATION timeout",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 95378,
+      "receivedWei": "1100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 710554,
+      "receivedWei": "1100615169000000000",
+      "notes": 1,
+      "leaf": 3,
+      "prepareGas": 138054,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "PREPARATION timeout, sent by the establishment",
+     "sender": "establishment",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 95516,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 684166,
+      "receivedWei": "670000000000000",
+      "notes": 1,
+      "leaf": 4,
+      "prepareGas": 138054,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "reopened, customer cancels",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 97679,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": 91977
+     },
+     "with": {
+      "gasUsed": 695740,
+      "receivedWei": "100598066000000000",
+      "notes": 1,
+      "leaf": 5,
+      "prepareGas": 138042,
+      "leaveGas": 91965
+     }
+    },
+    {
+     "key": "reopened, establishment cancels",
+     "sender": "establishment",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 97981,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": 91977
+     },
+     "with": {
+      "gasUsed": 688707,
+      "receivedWei": "670000000000000",
+      "notes": 1,
+      "leaf": 6,
+      "prepareGas": 138054,
+      "leaveGas": 91977
+     }
+    },
+    {
+     "key": "reopened, timeout",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 97605,
+      "receivedWei": "1100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": 91977
+     },
+     "with": {
+      "gasUsed": 714857,
+      "receivedWei": "1100617245000000000",
+      "notes": 1,
+      "leaf": 7,
+      "prepareGas": 138054,
+      "leaveGas": 91977
+     }
+    },
+    {
+     "key": "WAITING, customer cancels",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 103396,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 699390,
+      "receivedWei": "595987000000000",
+      "notes": 1,
+      "leaf": 8,
+      "prepareGas": 138054,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "WAITING, establishment cancels",
+     "sender": "establishment",
+     "fee": "establishment",
+     "without": {
+      "gasUsed": 103508,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 110571,
+      "receivedWei": "1005000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 138042,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "WAITING timeout",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 137568,
+      "receivedWei": "1100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 731141,
+      "receivedWei": "1100593566000000000",
+      "notes": 1,
+      "leaf": 9,
+      "prepareGas": 138054,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "WAITING timeout, sent by the establishment",
+     "sender": "establishment",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 137706,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 723920,
+      "receivedWei": "670000000000000",
+      "notes": 1,
+      "leaf": 10,
+      "prepareGas": 138042,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "WAITING timeout, sent by the worker",
+     "sender": "worker",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 141083,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 736735,
+      "receivedWei": "595645000000000",
+      "notes": 1,
+      "leaf": 11,
+      "prepareGas": 138054,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "WAITING, second worker withdraws",
+     "sender": "worker",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 143822,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117196,
+      "leaveGas": 91965
+     },
+     "with": {
+      "gasUsed": 737407,
+      "receivedWei": "593566000000000",
+      "notes": 1,
+      "leaf": 12,
+      "prepareGas": 138054,
+      "leaveGas": 91977
+     }
+    },
+    {
+     "key": "DISPATCHED, worker cancels (leaves after pickup)",
+     "sender": "worker",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 142076,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 737728,
+      "receivedWei": "595645000000000",
+      "notes": 1,
+      "leaf": 13,
+      "prepareGas": 138054,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "DISPATCHED timeout",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 138052,
+      "receivedWei": "1100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 733704,
+      "receivedWei": "1100595645000000000",
+      "notes": 1,
+      "leaf": 14,
+      "prepareGas": 138054,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "DISPATCHED timeout, sent by the establishment",
+     "sender": "establishment",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 138190,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 745674,
+      "receivedWei": "670000000000000",
+      "notes": 1,
+      "leaf": 15,
+      "prepareGas": 138054,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "DISPATCHED timeout, sent by the worker",
+     "sender": "worker",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 141567,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 733061,
+      "receivedWei": "591487000000000",
+      "notes": 1,
+      "leaf": 16,
+      "prepareGas": 138054,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "DISPATCHED, customer cancels",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 103619,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 701692,
+      "receivedWei": "598066000000000",
+      "notes": 1,
+      "leaf": 17,
+      "prepareGas": 138054,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "DISPATCHED, establishment cancels",
+     "sender": "establishment",
+     "fee": "establishment",
+     "without": {
+      "gasUsed": 103731,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 110794,
+      "receivedWei": "1005000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 138042,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "contested, against the customer",
+     "sender": "establishment",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 93073,
+      "receivedWei": "1100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117196,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 683808,
+      "receivedWei": "670000000000000",
+      "notes": 1,
+      "leaf": 18,
+      "prepareGas": 138042,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "contested, against the worker",
+     "sender": "establishment",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 132221,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 720535,
+      "receivedWei": "670000000000000",
+      "notes": 1,
+      "leaf": 19,
+      "prepareGas": 138054,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "delivered",
+     "sender": "worker",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 140273,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 733843,
+      "receivedWei": "100593575000000000",
+      "notes": 1,
+      "leaf": 20,
+      "prepareGas": 138054,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "WAITING timeout, worker without a record",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 154668,
+      "receivedWei": "1100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 750320,
+      "receivedWei": "1100595645000000000",
+      "notes": 1,
+      "leaf": 21,
+      "prepareGas": 138042,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "WAITING, second worker withdraws, worker without a record",
+     "sender": "worker",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 160934,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": 91977
+     },
+     "with": {
+      "gasUsed": 756586,
+      "receivedWei": "595645000000000",
+      "notes": 1,
+      "leaf": 22,
+      "prepareGas": 138054,
+      "leaveGas": 91977
+     }
+    },
+    {
+     "key": "DISPATCHED, worker cancels, worker without a record",
+     "sender": "worker",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 159176,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 756907,
+      "receivedWei": "597724000000000",
+      "notes": 1,
+      "leaf": 23,
+      "prepareGas": 138054,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "DISPATCHED timeout, worker without a record",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 155152,
+      "receivedWei": "1100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 748725,
+      "receivedWei": "1100593566000000000",
+      "notes": 1,
+      "leaf": 24,
+      "prepareGas": 138054,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "contested, against the worker, worker without a record",
+     "sender": "establishment",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 149309,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117196,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 737635,
+      "receivedWei": "670000000000000",
+      "notes": 1,
+      "leaf": 25,
+      "prepareGas": 138054,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "delivered, worker without a record",
+     "sender": "worker",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 157373,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 117208,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 753034,
+      "receivedWei": "100595654000000000",
+      "notes": 1,
+      "leaf": 26,
+      "prepareGas": 138054,
+      "leaveGas": null
+     }
+    }
+   ],
+   "deployGas": {
+    "hasher": 5152862,
+    "feedbackVerifier": null,
+    "mergeWithdrawVerifier": null,
+    "reputation": 3152164,
+    "util": 882183,
+    "storage": 489598,
+    "chain": 4236855
+   }
+  },
+  "fee": {
+   "rows": [
+    {
+     "key": "PREPARATION, customer cancels",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 94635,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 707680,
+      "receivedWei": "100613123000000000",
+      "notes": 1,
+      "leaf": 1,
+      "prepareGas": 115698,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "PREPARATION, establishment cancels",
+     "sender": "establishment",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 94931,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 683576,
+      "receivedWei": "670000000000000",
+      "notes": 1,
+      "leaf": 2,
+      "prepareGas": 115698,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "PREPARATION timeout",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 94555,
+      "receivedWei": "1100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 709679,
+      "receivedWei": "1100615202000000000",
+      "notes": 1,
+      "leaf": 3,
+      "prepareGas": 115698,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "PREPARATION timeout, sent by the establishment",
+     "sender": "establishment",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 94693,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 683338,
+      "receivedWei": "670000000000000",
+      "notes": 1,
+      "leaf": 4,
+      "prepareGas": 115698,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "reopened, customer cancels",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 96862,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": 91977
+     },
+     "with": {
+      "gasUsed": 694871,
+      "receivedWei": "100598099000000000",
+      "notes": 1,
+      "leaf": 5,
+      "prepareGas": 115686,
+      "leaveGas": 91965
+     }
+    },
+    {
+     "key": "reopened, establishment cancels",
+     "sender": "establishment",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 97158,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": 91977
+     },
+     "with": {
+      "gasUsed": 687879,
+      "receivedWei": "670000000000000",
+      "notes": 1,
+      "leaf": 6,
+      "prepareGas": 115698,
+      "leaveGas": 91977
+     }
+    },
+    {
+     "key": "reopened, timeout",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 96782,
+      "receivedWei": "1100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": 91977
+     },
+     "with": {
+      "gasUsed": 713982,
+      "receivedWei": "1100617278000000000",
+      "notes": 1,
+      "leaf": 7,
+      "prepareGas": 115698,
+      "leaveGas": 91977
+     }
+    },
+    {
+     "key": "WAITING, customer cancels",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 100375,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 696317,
+      "receivedWei": "596020000000000",
+      "notes": 1,
+      "leaf": 8,
+      "prepareGas": 115698,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "WAITING, establishment cancels",
+     "sender": "establishment",
+     "fee": "establishment",
+     "without": {
+      "gasUsed": 98374,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 105388,
+      "receivedWei": "1005000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 115686,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "WAITING timeout",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 136729,
+      "receivedWei": "1100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 730250,
+      "receivedWei": "1100593599000000000",
+      "notes": 1,
+      "leaf": 9,
+      "prepareGas": 115698,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "WAITING timeout, sent by the establishment",
+     "sender": "establishment",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 136867,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 723076,
+      "receivedWei": "670000000000000",
+      "notes": 1,
+      "leaf": 10,
+      "prepareGas": 115686,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "WAITING timeout, sent by the worker",
+     "sender": "worker",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 140244,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 735844,
+      "receivedWei": "595678000000000",
+      "notes": 1,
+      "leaf": 11,
+      "prepareGas": 115698,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "WAITING, second worker withdraws",
+     "sender": "worker",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 142983,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95031,
+      "leaveGas": 91965
+     },
+     "with": {
+      "gasUsed": 736516,
+      "receivedWei": "593599000000000",
+      "notes": 1,
+      "leaf": 12,
+      "prepareGas": 115698,
+      "leaveGas": 91977
+     }
+    },
+    {
+     "key": "DISPATCHED, worker cancels (leaves after pickup)",
+     "sender": "worker",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 141237,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 736837,
+      "receivedWei": "595678000000000",
+      "notes": 1,
+      "leaf": 13,
+      "prepareGas": 115698,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "DISPATCHED timeout",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 137213,
+      "receivedWei": "1100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 732813,
+      "receivedWei": "1100595678000000000",
+      "notes": 1,
+      "leaf": 14,
+      "prepareGas": 115698,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "DISPATCHED timeout, sent by the establishment",
+     "sender": "establishment",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 137351,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 744830,
+      "receivedWei": "670000000000000",
+      "notes": 1,
+      "leaf": 15,
+      "prepareGas": 115698,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "DISPATCHED timeout, sent by the worker",
+     "sender": "worker",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 140728,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 732170,
+      "receivedWei": "591520000000000",
+      "notes": 1,
+      "leaf": 16,
+      "prepareGas": 115698,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "DISPATCHED, customer cancels",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 100598,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 698619,
+      "receivedWei": "598099000000000",
+      "notes": 1,
+      "leaf": 17,
+      "prepareGas": 115698,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "DISPATCHED, establishment cancels",
+     "sender": "establishment",
+     "fee": "establishment",
+     "without": {
+      "gasUsed": 98597,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 105611,
+      "receivedWei": "1005000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 115686,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "contested, against the customer",
+     "sender": "establishment",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 90030,
+      "receivedWei": "1100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95031,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 680760,
+      "receivedWei": "670000000000000",
+      "notes": 1,
+      "leaf": 18,
+      "prepareGas": 115686,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "contested, against the worker",
+     "sender": "establishment",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 131360,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 719669,
+      "receivedWei": "670000000000000",
+      "notes": 1,
+      "leaf": 19,
+      "prepareGas": 115698,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "delivered",
+     "sender": "worker",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 137164,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 730682,
+      "receivedWei": "100593608000000000",
+      "notes": 1,
+      "leaf": 20,
+      "prepareGas": 115698,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "WAITING timeout, worker without a record",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 153829,
+      "receivedWei": "1100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 749429,
+      "receivedWei": "1100595678000000000",
+      "notes": 1,
+      "leaf": 21,
+      "prepareGas": 115686,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "WAITING, second worker withdraws, worker without a record",
+     "sender": "worker",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 160095,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": 91977
+     },
+     "with": {
+      "gasUsed": 755695,
+      "receivedWei": "595678000000000",
+      "notes": 1,
+      "leaf": 22,
+      "prepareGas": 115698,
+      "leaveGas": 91977
+     }
+    },
+    {
+     "key": "DISPATCHED, worker cancels, worker without a record",
+     "sender": "worker",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 158337,
+      "receivedWei": "0",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 756016,
+      "receivedWei": "597757000000000",
+      "notes": 1,
+      "leaf": 23,
+      "prepareGas": 115698,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "DISPATCHED timeout, worker without a record",
+     "sender": "customer",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 154313,
+      "receivedWei": "1100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 747834,
+      "receivedWei": "1100593599000000000",
+      "notes": 1,
+      "leaf": 24,
+      "prepareGas": 115698,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "contested, against the worker, worker without a record",
+     "sender": "establishment",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 148448,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95031,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 736769,
+      "receivedWei": "670000000000000",
+      "notes": 1,
+      "leaf": 25,
+      "prepareGas": 115698,
+      "leaveGas": null
+     }
+    },
+    {
+     "key": "delivered, worker without a record",
+     "sender": "worker",
+     "fee": "sender",
+     "without": {
+      "gasUsed": 154264,
+      "receivedWei": "100000000000000000",
+      "notes": 0,
+      "leaf": null,
+      "prepareGas": 95043,
+      "leaveGas": null
+     },
+     "with": {
+      "gasUsed": 749873,
+      "receivedWei": "100595687000000000",
+      "notes": 1,
+      "leaf": 26,
+      "prepareGas": 115698,
+      "leaveGas": null
+     }
+    }
+   ],
+   "deployGas": {
+    "hasher": 5152862,
+    "feedbackVerifier": null,
+    "mergeWithdrawVerifier": null,
+    "reputation": 3152164,
+    "util": 886508,
+    "storage": 489610,
+    "chain": 4426095
+   }
+  }
+ },
+ "table": [
+  {
+   "key": "PREPARATION, customer cancels",
+   "sender": "customer",
+   "tag": null,
+   "hasher": 690928,
+   "ruleb": {
+    "own": false,
+    "note": true,
+    "paidGas": 613090,
+    "backGas": 56910,
+    "net": 95459,
+    "netLessWithout": 7,
+    "withGas": 708549,
+    "withoutGas": 95452,
+    "leaf": 1,
+    "extra": 613097
+   },
+   "fee": {
+    "own": false,
+    "note": true,
+    "paidGas": 613123,
+    "backGas": 56877,
+    "net": 94557,
+    "netLessWithout": -78,
+    "withGas": 707680,
+    "withoutGas": 94635,
+    "leaf": 1,
+    "extra": 613045
+   },
+   "without": {
+    "tag": null,
+    "hasher": 95150,
+    "ruleb": 95452,
+    "fee": 94635
+   }
+  },
+  {
+   "key": "PREPARATION, establishment cancels",
+   "sender": "establishment",
+   "tag": null,
+   "hasher": 676630,
+   "ruleb": {
+    "own": true,
+    "note": true,
+    "paidGas": null,
+    "backGas": 670000,
+    "net": 684404,
+    "netLessWithout": null,
+    "withGas": 684404,
+    "withoutGas": 95754,
+    "leaf": 2,
+    "extra": 588650
+   },
+   "fee": {
+    "own": true,
+    "note": true,
+    "paidGas": null,
+    "backGas": 670000,
+    "net": 683576,
+    "netLessWithout": null,
+    "withGas": 683576,
+    "withoutGas": 94931,
+    "leaf": 2,
+    "extra": 588645
+   },
+   "without": {
+    "tag": null,
+    "hasher": 95452,
+    "ruleb": 95754,
+    "fee": 94931
+   }
+  },
+  {
+   "key": "PREPARATION timeout",
+   "sender": "customer",
+   "tag": null,
+   "hasher": 692933,
+   "ruleb": {
+    "own": false,
+    "note": true,
+    "paidGas": 615169,
+    "backGas": 54831,
+    "net": 95385,
+    "netLessWithout": 7,
+    "withGas": 710554,
+    "withoutGas": 95378,
+    "leaf": 3,
+    "extra": 615176
+   },
+   "fee": {
+    "own": false,
+    "note": true,
+    "paidGas": 615202,
+    "backGas": 54798,
+    "net": 94477,
+    "netLessWithout": -78,
+    "withGas": 709679,
+    "withoutGas": 94555,
+    "leaf": 3,
+    "extra": 615124
+   },
+   "without": {
+    "tag": null,
+    "hasher": 95076,
+    "ruleb": 95378,
+    "fee": 94555
+   }
+  },
+  {
+   "key": "PREPARATION timeout, sent by the establishment",
+   "sender": "establishment",
+   "tag": null,
+   "hasher": 676392,
+   "ruleb": {
+    "own": true,
+    "note": true,
+    "paidGas": null,
+    "backGas": 670000,
+    "net": 684166,
+    "netLessWithout": null,
+    "withGas": 684166,
+    "withoutGas": 95516,
+    "leaf": 4,
+    "extra": 588650
+   },
+   "fee": {
+    "own": true,
+    "note": true,
+    "paidGas": null,
+    "backGas": 670000,
+    "net": 683338,
+    "netLessWithout": null,
+    "withGas": 683338,
+    "withoutGas": 94693,
+    "leaf": 4,
+    "extra": 588645
+   },
+   "without": {
+    "tag": null,
+    "hasher": 95214,
+    "ruleb": 95516,
+    "fee": 94693
+   }
+  },
+  {
+   "key": "reopened, customer cancels",
+   "sender": "customer",
+   "tag": null,
+   "hasher": 678119,
+   "ruleb": {
+    "own": false,
+    "note": true,
+    "paidGas": 598066,
+    "backGas": 71934,
+    "net": 97674,
+    "netLessWithout": -5,
+    "withGas": 695740,
+    "withoutGas": 97679,
+    "leaf": 5,
+    "extra": 598061
+   },
+   "fee": {
+    "own": false,
+    "note": true,
+    "paidGas": 598099,
+    "backGas": 71901,
+    "net": 96772,
+    "netLessWithout": -90,
+    "withGas": 694871,
+    "withoutGas": 96862,
+    "leaf": 5,
+    "extra": 598009
+   },
+   "without": {
+    "tag": null,
+    "hasher": 97377,
+    "ruleb": 97679,
+    "fee": 96862
+   }
+  },
+  {
+   "key": "reopened, establishment cancels",
+   "sender": "establishment",
+   "tag": null,
+   "hasher": 680933,
+   "ruleb": {
+    "own": true,
+    "note": true,
+    "paidGas": null,
+    "backGas": 670000,
+    "net": 688707,
+    "netLessWithout": null,
+    "withGas": 688707,
+    "withoutGas": 97981,
+    "leaf": 6,
+    "extra": 590726
+   },
+   "fee": {
+    "own": true,
+    "note": true,
+    "paidGas": null,
+    "backGas": 670000,
+    "net": 687879,
+    "netLessWithout": null,
+    "withGas": 687879,
+    "withoutGas": 97158,
+    "leaf": 6,
+    "extra": 590721
+   },
+   "without": {
+    "tag": null,
+    "hasher": 97679,
+    "ruleb": 97981,
+    "fee": 97158
+   }
+  },
+  {
+   "key": "reopened, timeout",
+   "sender": "customer",
+   "tag": null,
+   "hasher": 697236,
+   "ruleb": {
+    "own": false,
+    "note": true,
+    "paidGas": 617245,
+    "backGas": 52755,
+    "net": 97612,
+    "netLessWithout": 7,
+    "withGas": 714857,
+    "withoutGas": 97605,
+    "leaf": 7,
+    "extra": 617252
+   },
+   "fee": {
+    "own": false,
+    "note": true,
+    "paidGas": 617278,
+    "backGas": 52722,
+    "net": 96704,
+    "netLessWithout": -78,
+    "withGas": 713982,
+    "withoutGas": 96782,
+    "leaf": 7,
+    "extra": 617200
+   },
+   "without": {
+    "tag": null,
+    "hasher": 97303,
+    "ruleb": 97605,
+    "fee": 96782
+   }
+  },
+  {
+   "key": "WAITING, customer cancels",
+   "sender": "customer",
+   "tag": null,
+   "hasher": 681769,
+   "ruleb": {
+    "own": false,
+    "note": true,
+    "paidGas": 595987,
+    "backGas": 74013,
+    "net": 103403,
+    "netLessWithout": 7,
+    "withGas": 699390,
+    "withoutGas": 103396,
+    "leaf": 8,
+    "extra": 595994
+   },
+   "fee": {
+    "own": false,
+    "note": true,
+    "paidGas": 596020,
+    "backGas": 73980,
+    "net": 100297,
+    "netLessWithout": -78,
+    "withGas": 696317,
+    "withoutGas": 100375,
+    "leaf": 8,
+    "extra": 595942
+   },
+   "without": {
+    "tag": null,
+    "hasher": 103094,
+    "ruleb": 103396,
+    "fee": 100375
+   }
+  },
+  {
+   "key": "WAITING, establishment cancels",
+   "sender": "establishment",
+   "tag": null,
+   "hasher": 103319,
+   "ruleb": {
+    "own": true,
+    "note": false,
+    "paidGas": null,
+    "backGas": 1005000,
+    "net": 110571,
+    "netLessWithout": null,
+    "withGas": 110571,
+    "withoutGas": 103508,
+    "leaf": null,
+    "extra": 7063
+   },
+   "fee": {
+    "own": true,
+    "note": false,
+    "paidGas": null,
+    "backGas": 1005000,
+    "net": 105388,
+    "netLessWithout": null,
+    "withGas": 105388,
+    "withoutGas": 98374,
+    "leaf": null,
+    "extra": 7014
+   },
+   "without": {
+    "tag": null,
+    "hasher": 103319,
+    "ruleb": 103508,
+    "fee": 98374
+   }
+  },
+  {
+   "key": "WAITING timeout",
+   "sender": "customer",
+   "tag": null,
+   "hasher": 713520,
+   "ruleb": {
+    "own": false,
+    "note": true,
+    "paidGas": 593566,
+    "backGas": 76434,
+    "net": 137575,
+    "netLessWithout": 7,
+    "withGas": 731141,
+    "withoutGas": 137568,
+    "leaf": 9,
+    "extra": 593573
+   },
+   "fee": {
+    "own": false,
+    "note": true,
+    "paidGas": 593599,
+    "backGas": 76401,
+    "net": 136651,
+    "netLessWithout": -78,
+    "withGas": 730250,
+    "withoutGas": 136729,
+    "leaf": 9,
+    "extra": 593521
+   },
+   "without": {
+    "tag": null,
+    "hasher": 137266,
+    "ruleb": 137568,
+    "fee": 136729
+   }
+  },
+  {
+   "key": "WAITING timeout, sent by the establishment",
+   "sender": "establishment",
+   "tag": null,
+   "hasher": 716146,
+   "ruleb": {
+    "own": true,
+    "note": true,
+    "paidGas": null,
+    "backGas": 670000,
+    "net": 723920,
+    "netLessWithout": null,
+    "withGas": 723920,
+    "withoutGas": 137706,
+    "leaf": 10,
+    "extra": 586214
+   },
+   "fee": {
+    "own": true,
+    "note": true,
+    "paidGas": null,
+    "backGas": 670000,
+    "net": 723076,
+    "netLessWithout": null,
+    "withGas": 723076,
+    "withoutGas": 136867,
+    "leaf": 10,
+    "extra": 586209
+   },
+   "without": {
+    "tag": null,
+    "hasher": 137404,
+    "ruleb": 137706,
+    "fee": 136867
+   }
+  },
+  {
+   "key": "WAITING timeout, sent by the worker",
+   "sender": "worker",
+   "tag": null,
+   "hasher": 719114,
+   "ruleb": {
+    "own": false,
+    "note": true,
+    "paidGas": 595645,
+    "backGas": 74355,
+    "net": 141090,
+    "netLessWithout": 7,
+    "withGas": 736735,
+    "withoutGas": 141083,
+    "leaf": 11,
+    "extra": 595652
+   },
+   "fee": {
+    "own": false,
+    "note": true,
+    "paidGas": 595678,
+    "backGas": 74322,
+    "net": 140166,
+    "netLessWithout": -78,
+    "withGas": 735844,
+    "withoutGas": 140244,
+    "leaf": 11,
+    "extra": 595600
+   },
+   "without": {
+    "tag": null,
+    "hasher": 140781,
+    "ruleb": 141083,
+    "fee": 140244
+   }
+  },
+  {
+   "key": "WAITING, second worker withdraws",
+   "sender": "worker",
+   "tag": null,
+   "hasher": 719786,
+   "ruleb": {
+    "own": false,
+    "note": true,
+    "paidGas": 593566,
+    "backGas": 76434,
+    "net": 143841,
+    "netLessWithout": 19,
+    "withGas": 737407,
+    "withoutGas": 143822,
+    "leaf": 12,
+    "extra": 593585
+   },
+   "fee": {
+    "own": false,
+    "note": true,
+    "paidGas": 593599,
+    "backGas": 76401,
+    "net": 142917,
+    "netLessWithout": -66,
+    "withGas": 736516,
+    "withoutGas": 142983,
+    "leaf": 12,
+    "extra": 593533
+   },
+   "without": {
+    "tag": null,
+    "hasher": 143520,
+    "ruleb": 143822,
+    "fee": 142983
+   }
+  },
+  {
+   "key": "DISPATCHED, worker cancels (leaves after pickup)",
+   "sender": "worker",
+   "tag": null,
+   "hasher": 720107,
+   "ruleb": {
+    "own": false,
+    "note": true,
+    "paidGas": 595645,
+    "backGas": 74355,
+    "net": 142083,
+    "netLessWithout": 7,
+    "withGas": 737728,
+    "withoutGas": 142076,
+    "leaf": 13,
+    "extra": 595652
+   },
+   "fee": {
+    "own": false,
+    "note": true,
+    "paidGas": 595678,
+    "backGas": 74322,
+    "net": 141159,
+    "netLessWithout": -78,
+    "withGas": 736837,
+    "withoutGas": 141237,
+    "leaf": 13,
+    "extra": 595600
+   },
+   "without": {
+    "tag": null,
+    "hasher": 141774,
+    "ruleb": 142076,
+    "fee": 141237
+   }
+  },
+  {
+   "key": "DISPATCHED timeout",
+   "sender": "customer",
+   "tag": null,
+   "hasher": 716083,
+   "ruleb": {
+    "own": false,
+    "note": true,
+    "paidGas": 595645,
+    "backGas": 74355,
+    "net": 138059,
+    "netLessWithout": 7,
+    "withGas": 733704,
+    "withoutGas": 138052,
+    "leaf": 14,
+    "extra": 595652
+   },
+   "fee": {
+    "own": false,
+    "note": true,
+    "paidGas": 595678,
+    "backGas": 74322,
+    "net": 137135,
+    "netLessWithout": -78,
+    "withGas": 732813,
+    "withoutGas": 137213,
+    "leaf": 14,
+    "extra": 595600
+   },
+   "without": {
+    "tag": null,
+    "hasher": 137750,
+    "ruleb": 138052,
+    "fee": 137213
+   }
+  },
+  {
+   "key": "DISPATCHED timeout, sent by the establishment",
+   "sender": "establishment",
+   "tag": null,
+   "hasher": 737900,
+   "ruleb": {
+    "own": true,
+    "note": true,
+    "paidGas": null,
+    "backGas": 670000,
+    "net": 745674,
+    "netLessWithout": null,
+    "withGas": 745674,
+    "withoutGas": 138190,
+    "leaf": 15,
+    "extra": 607484
+   },
+   "fee": {
+    "own": true,
+    "note": true,
+    "paidGas": null,
+    "backGas": 670000,
+    "net": 744830,
+    "netLessWithout": null,
+    "withGas": 744830,
+    "withoutGas": 137351,
+    "leaf": 15,
+    "extra": 607479
+   },
+   "without": {
+    "tag": null,
+    "hasher": 137888,
+    "ruleb": 138190,
+    "fee": 137351
+   }
+  },
+  {
+   "key": "DISPATCHED timeout, sent by the worker",
+   "sender": "worker",
+   "tag": null,
+   "hasher": 715440,
+   "ruleb": {
+    "own": false,
+    "note": true,
+    "paidGas": 591487,
+    "backGas": 78513,
+    "net": 141574,
+    "netLessWithout": 7,
+    "withGas": 733061,
+    "withoutGas": 141567,
+    "leaf": 16,
+    "extra": 591494
+   },
+   "fee": {
+    "own": false,
+    "note": true,
+    "paidGas": 591520,
+    "backGas": 78480,
+    "net": 140650,
+    "netLessWithout": -78,
+    "withGas": 732170,
+    "withoutGas": 140728,
+    "leaf": 16,
+    "extra": 591442
+   },
+   "without": {
+    "tag": null,
+    "hasher": 141265,
+    "ruleb": 141567,
+    "fee": 140728
+   }
+  },
+  {
+   "key": "DISPATCHED, customer cancels",
+   "sender": "customer",
+   "tag": null,
+   "hasher": 684071,
+   "ruleb": {
+    "own": false,
+    "note": true,
+    "paidGas": 598066,
+    "backGas": 71934,
+    "net": 103626,
+    "netLessWithout": 7,
+    "withGas": 701692,
+    "withoutGas": 103619,
+    "leaf": 17,
+    "extra": 598073
+   },
+   "fee": {
+    "own": false,
+    "note": true,
+    "paidGas": 598099,
+    "backGas": 71901,
+    "net": 100520,
+    "netLessWithout": -78,
+    "withGas": 698619,
+    "withoutGas": 100598,
+    "leaf": 17,
+    "extra": 598021
+   },
+   "without": {
+    "tag": null,
+    "hasher": 103317,
+    "ruleb": 103619,
+    "fee": 100598
+   }
+  },
+  {
+   "key": "DISPATCHED, establishment cancels",
+   "sender": "establishment",
+   "tag": null,
+   "hasher": 103542,
+   "ruleb": {
+    "own": true,
+    "note": false,
+    "paidGas": null,
+    "backGas": 1005000,
+    "net": 110794,
+    "netLessWithout": null,
+    "withGas": 110794,
+    "withoutGas": 103731,
+    "leaf": null,
+    "extra": 7063
+   },
+   "fee": {
+    "own": true,
+    "note": false,
+    "paidGas": null,
+    "backGas": 1005000,
+    "net": 105611,
+    "netLessWithout": null,
+    "withGas": 105611,
+    "withoutGas": 98597,
+    "leaf": null,
+    "extra": 7014
+   },
+   "without": {
+    "tag": null,
+    "hasher": 103542,
+    "ruleb": 103731,
+    "fee": 98597
+   }
+  },
+  {
+   "key": "contested, against the customer",
+   "sender": "establishment",
+   "tag": null,
+   "hasher": 676034,
+   "ruleb": {
+    "own": true,
+    "note": true,
+    "paidGas": null,
+    "backGas": 670000,
+    "net": 683808,
+    "netLessWithout": null,
+    "withGas": 683808,
+    "withoutGas": 93073,
+    "leaf": 18,
+    "extra": 590735
+   },
+   "fee": {
+    "own": true,
+    "note": true,
+    "paidGas": null,
+    "backGas": 670000,
+    "net": 680760,
+    "netLessWithout": null,
+    "withGas": 680760,
+    "withoutGas": 90030,
+    "leaf": 18,
+    "extra": 590730
+   },
+   "without": {
+    "tag": null,
+    "hasher": 92771,
+    "ruleb": 93073,
+    "fee": 90030
+   }
+  },
+  {
+   "key": "contested, against the worker",
+   "sender": "establishment",
+   "tag": null,
+   "hasher": 712761,
+   "ruleb": {
+    "own": true,
+    "note": true,
+    "paidGas": null,
+    "backGas": 670000,
+    "net": 720535,
+    "netLessWithout": null,
+    "withGas": 720535,
+    "withoutGas": 132221,
+    "leaf": 19,
+    "extra": 588314
+   },
+   "fee": {
+    "own": true,
+    "note": true,
+    "paidGas": null,
+    "backGas": 670000,
+    "net": 719669,
+    "netLessWithout": null,
+    "withGas": 719669,
+    "withoutGas": 131360,
+    "leaf": 19,
+    "extra": 588309
+   },
+   "without": {
+    "tag": null,
+    "hasher": 131919,
+    "ruleb": 132221,
+    "fee": 131360
+   }
+  },
+  {
+   "key": "delivered",
+   "sender": "worker",
+   "tag": null,
+   "hasher": 716222,
+   "ruleb": {
+    "own": false,
+    "note": true,
+    "paidGas": 593575,
+    "backGas": 76425,
+    "net": 140268,
+    "netLessWithout": -5,
+    "withGas": 733843,
+    "withoutGas": 140273,
+    "leaf": 20,
+    "extra": 593570
+   },
+   "fee": {
+    "own": false,
+    "note": true,
+    "paidGas": 593608,
+    "backGas": 76392,
+    "net": 137074,
+    "netLessWithout": -90,
+    "withGas": 730682,
+    "withoutGas": 137164,
+    "leaf": 20,
+    "extra": 593518
+   },
+   "without": {
+    "tag": null,
+    "hasher": 139971,
+    "ruleb": 140273,
+    "fee": 137164
+   }
+  },
+  {
+   "key": "WAITING timeout, worker without a record",
+   "sender": "customer",
+   "tag": null,
+   "hasher": 732699,
+   "ruleb": {
+    "own": false,
+    "note": true,
+    "paidGas": 595645,
+    "backGas": 74355,
+    "net": 154675,
+    "netLessWithout": 7,
+    "withGas": 750320,
+    "withoutGas": 154668,
+    "leaf": 21,
+    "extra": 595652
+   },
+   "fee": {
+    "own": false,
+    "note": true,
+    "paidGas": 595678,
+    "backGas": 74322,
+    "net": 153751,
+    "netLessWithout": -78,
+    "withGas": 749429,
+    "withoutGas": 153829,
+    "leaf": 21,
+    "extra": 595600
+   },
+   "without": {
+    "tag": null,
+    "hasher": 154366,
+    "ruleb": 154668,
+    "fee": 153829
+   }
+  },
+  {
+   "key": "WAITING, second worker withdraws, worker without a record",
+   "sender": "worker",
+   "tag": null,
+   "hasher": 738965,
+   "ruleb": {
+    "own": false,
+    "note": true,
+    "paidGas": 595645,
+    "backGas": 74355,
+    "net": 160941,
+    "netLessWithout": 7,
+    "withGas": 756586,
+    "withoutGas": 160934,
+    "leaf": 22,
+    "extra": 595652
+   },
+   "fee": {
+    "own": false,
+    "note": true,
+    "paidGas": 595678,
+    "backGas": 74322,
+    "net": 160017,
+    "netLessWithout": -78,
+    "withGas": 755695,
+    "withoutGas": 160095,
+    "leaf": 22,
+    "extra": 595600
+   },
+   "without": {
+    "tag": null,
+    "hasher": 160632,
+    "ruleb": 160934,
+    "fee": 160095
+   }
+  },
+  {
+   "key": "DISPATCHED, worker cancels, worker without a record",
+   "sender": "worker",
+   "tag": null,
+   "hasher": 739286,
+   "ruleb": {
+    "own": false,
+    "note": true,
+    "paidGas": 597724,
+    "backGas": 72276,
+    "net": 159183,
+    "netLessWithout": 7,
+    "withGas": 756907,
+    "withoutGas": 159176,
+    "leaf": 23,
+    "extra": 597731
+   },
+   "fee": {
+    "own": false,
+    "note": true,
+    "paidGas": 597757,
+    "backGas": 72243,
+    "net": 158259,
+    "netLessWithout": -78,
+    "withGas": 756016,
+    "withoutGas": 158337,
+    "leaf": 23,
+    "extra": 597679
+   },
+   "without": {
+    "tag": null,
+    "hasher": 158874,
+    "ruleb": 159176,
+    "fee": 158337
+   }
+  },
+  {
+   "key": "DISPATCHED timeout, worker without a record",
+   "sender": "customer",
+   "tag": null,
+   "hasher": 731104,
+   "ruleb": {
+    "own": false,
+    "note": true,
+    "paidGas": 593566,
+    "backGas": 76434,
+    "net": 155159,
+    "netLessWithout": 7,
+    "withGas": 748725,
+    "withoutGas": 155152,
+    "leaf": 24,
+    "extra": 593573
+   },
+   "fee": {
+    "own": false,
+    "note": true,
+    "paidGas": 593599,
+    "backGas": 76401,
+    "net": 154235,
+    "netLessWithout": -78,
+    "withGas": 747834,
+    "withoutGas": 154313,
+    "leaf": 24,
+    "extra": 593521
+   },
+   "without": {
+    "tag": null,
+    "hasher": 154850,
+    "ruleb": 155152,
+    "fee": 154313
+   }
+  },
+  {
+   "key": "contested, against the worker, worker without a record",
+   "sender": "establishment",
+   "tag": null,
+   "hasher": 729861,
+   "ruleb": {
+    "own": true,
+    "note": true,
+    "paidGas": null,
+    "backGas": 670000,
+    "net": 737635,
+    "netLessWithout": null,
+    "withGas": 737635,
+    "withoutGas": 149309,
+    "leaf": 25,
+    "extra": 588326
+   },
+   "fee": {
+    "own": true,
+    "note": true,
+    "paidGas": null,
+    "backGas": 670000,
+    "net": 736769,
+    "netLessWithout": null,
+    "withGas": 736769,
+    "withoutGas": 148448,
+    "leaf": 25,
+    "extra": 588321
+   },
+   "without": {
+    "tag": null,
+    "hasher": 149007,
+    "ruleb": 149309,
+    "fee": 148448
+   }
+  },
+  {
+   "key": "delivered, worker without a record",
+   "sender": "worker",
+   "tag": null,
+   "hasher": 735413,
+   "ruleb": {
+    "own": false,
+    "note": true,
+    "paidGas": 595654,
+    "backGas": 74346,
+    "net": 157380,
+    "netLessWithout": 7,
+    "withGas": 753034,
+    "withoutGas": 157373,
+    "leaf": 26,
+    "extra": 595661
+   },
+   "fee": {
+    "own": false,
+    "note": true,
+    "paidGas": 595687,
+    "backGas": 74313,
+    "net": 154186,
+    "netLessWithout": -78,
+    "withGas": 749873,
+    "withoutGas": 154264,
+    "leaf": 26,
+    "extra": 595609
+   },
+   "without": {
+    "tag": null,
+    "hasher": 157071,
+    "ruleb": 157373,
+    "fee": 154264
+   }
+  }
+ ],
+ "extraGas": [
+  {
+   "key": "PREPARATION, customer cancels",
+   "own": false,
+   "note": true,
+   "paidGas": 613123,
+   "backGas": 56877,
+   "net": 94557,
+   "netLessWithout": -78,
+   "withGas": 707680,
+   "withoutGas": 94635,
+   "leaf": 1,
+   "extra": 613045
+  },
+  {
+   "key": "PREPARATION, establishment cancels",
+   "own": true,
+   "note": true,
+   "paidGas": null,
+   "backGas": 670000,
+   "net": 683576,
+   "netLessWithout": null,
+   "withGas": 683576,
+   "withoutGas": 94931,
+   "leaf": 2,
+   "extra": 588645
+  },
+  {
+   "key": "PREPARATION timeout",
+   "own": false,
+   "note": true,
+   "paidGas": 615202,
+   "backGas": 54798,
+   "net": 94477,
+   "netLessWithout": -78,
+   "withGas": 709679,
+   "withoutGas": 94555,
+   "leaf": 3,
+   "extra": 615124
+  },
+  {
+   "key": "PREPARATION timeout, sent by the establishment",
+   "own": true,
+   "note": true,
+   "paidGas": null,
+   "backGas": 670000,
+   "net": 683338,
+   "netLessWithout": null,
+   "withGas": 683338,
+   "withoutGas": 94693,
+   "leaf": 4,
+   "extra": 588645
+  },
+  {
+   "key": "reopened, customer cancels",
+   "own": false,
+   "note": true,
+   "paidGas": 598099,
+   "backGas": 71901,
+   "net": 96772,
+   "netLessWithout": -90,
+   "withGas": 694871,
+   "withoutGas": 96862,
+   "leaf": 5,
+   "extra": 598009
+  },
+  {
+   "key": "reopened, establishment cancels",
+   "own": true,
+   "note": true,
+   "paidGas": null,
+   "backGas": 670000,
+   "net": 687879,
+   "netLessWithout": null,
+   "withGas": 687879,
+   "withoutGas": 97158,
+   "leaf": 6,
+   "extra": 590721
+  },
+  {
+   "key": "reopened, timeout",
+   "own": false,
+   "note": true,
+   "paidGas": 617278,
+   "backGas": 52722,
+   "net": 96704,
+   "netLessWithout": -78,
+   "withGas": 713982,
+   "withoutGas": 96782,
+   "leaf": 7,
+   "extra": 617200
+  },
+  {
+   "key": "WAITING, customer cancels",
+   "own": false,
+   "note": true,
+   "paidGas": 596020,
+   "backGas": 73980,
+   "net": 100297,
+   "netLessWithout": -78,
+   "withGas": 696317,
+   "withoutGas": 100375,
+   "leaf": 8,
+   "extra": 595942
+  },
+  {
+   "key": "WAITING, establishment cancels",
+   "own": true,
+   "note": false,
+   "paidGas": null,
+   "backGas": 1005000,
+   "net": 105388,
+   "netLessWithout": null,
+   "withGas": 105388,
+   "withoutGas": 98374,
+   "leaf": null,
+   "extra": 7014
+  },
+  {
+   "key": "WAITING timeout",
+   "own": false,
+   "note": true,
+   "paidGas": 593599,
+   "backGas": 76401,
+   "net": 136651,
+   "netLessWithout": -78,
+   "withGas": 730250,
+   "withoutGas": 136729,
+   "leaf": 9,
+   "extra": 593521
+  },
+  {
+   "key": "WAITING timeout, sent by the establishment",
+   "own": true,
+   "note": true,
+   "paidGas": null,
+   "backGas": 670000,
+   "net": 723076,
+   "netLessWithout": null,
+   "withGas": 723076,
+   "withoutGas": 136867,
+   "leaf": 10,
+   "extra": 586209
+  },
+  {
+   "key": "WAITING timeout, sent by the worker",
+   "own": false,
+   "note": true,
+   "paidGas": 595678,
+   "backGas": 74322,
+   "net": 140166,
+   "netLessWithout": -78,
+   "withGas": 735844,
+   "withoutGas": 140244,
+   "leaf": 11,
+   "extra": 595600
+  },
+  {
+   "key": "WAITING, second worker withdraws",
+   "own": false,
+   "note": true,
+   "paidGas": 593599,
+   "backGas": 76401,
+   "net": 142917,
+   "netLessWithout": -66,
+   "withGas": 736516,
+   "withoutGas": 142983,
+   "leaf": 12,
+   "extra": 593533
+  },
+  {
+   "key": "DISPATCHED, worker cancels (leaves after pickup)",
+   "own": false,
+   "note": true,
+   "paidGas": 595678,
+   "backGas": 74322,
+   "net": 141159,
+   "netLessWithout": -78,
+   "withGas": 736837,
+   "withoutGas": 141237,
+   "leaf": 13,
+   "extra": 595600
+  },
+  {
+   "key": "DISPATCHED timeout",
+   "own": false,
+   "note": true,
+   "paidGas": 595678,
+   "backGas": 74322,
+   "net": 137135,
+   "netLessWithout": -78,
+   "withGas": 732813,
+   "withoutGas": 137213,
+   "leaf": 14,
+   "extra": 595600
+  },
+  {
+   "key": "DISPATCHED timeout, sent by the establishment",
+   "own": true,
+   "note": true,
+   "paidGas": null,
+   "backGas": 670000,
+   "net": 744830,
+   "netLessWithout": null,
+   "withGas": 744830,
+   "withoutGas": 137351,
+   "leaf": 15,
+   "extra": 607479
+  },
+  {
+   "key": "DISPATCHED timeout, sent by the worker",
+   "own": false,
+   "note": true,
+   "paidGas": 591520,
+   "backGas": 78480,
+   "net": 140650,
+   "netLessWithout": -78,
+   "withGas": 732170,
+   "withoutGas": 140728,
+   "leaf": 16,
+   "extra": 591442
+  },
+  {
+   "key": "DISPATCHED, customer cancels",
+   "own": false,
+   "note": true,
+   "paidGas": 598099,
+   "backGas": 71901,
+   "net": 100520,
+   "netLessWithout": -78,
+   "withGas": 698619,
+   "withoutGas": 100598,
+   "leaf": 17,
+   "extra": 598021
+  },
+  {
+   "key": "DISPATCHED, establishment cancels",
+   "own": true,
+   "note": false,
+   "paidGas": null,
+   "backGas": 1005000,
+   "net": 105611,
+   "netLessWithout": null,
+   "withGas": 105611,
+   "withoutGas": 98597,
+   "leaf": null,
+   "extra": 7014
+  },
+  {
+   "key": "contested, against the customer",
+   "own": true,
+   "note": true,
+   "paidGas": null,
+   "backGas": 670000,
+   "net": 680760,
+   "netLessWithout": null,
+   "withGas": 680760,
+   "withoutGas": 90030,
+   "leaf": 18,
+   "extra": 590730
+  },
+  {
+   "key": "contested, against the worker",
+   "own": true,
+   "note": true,
+   "paidGas": null,
+   "backGas": 670000,
+   "net": 719669,
+   "netLessWithout": null,
+   "withGas": 719669,
+   "withoutGas": 131360,
+   "leaf": 19,
+   "extra": 588309
+  },
+  {
+   "key": "delivered",
+   "own": false,
+   "note": true,
+   "paidGas": 593608,
+   "backGas": 76392,
+   "net": 137074,
+   "netLessWithout": -90,
+   "withGas": 730682,
+   "withoutGas": 137164,
+   "leaf": 20,
+   "extra": 593518
+  },
+  {
+   "key": "WAITING timeout, worker without a record",
+   "own": false,
+   "note": true,
+   "paidGas": 595678,
+   "backGas": 74322,
+   "net": 153751,
+   "netLessWithout": -78,
+   "withGas": 749429,
+   "withoutGas": 153829,
+   "leaf": 21,
+   "extra": 595600
+  },
+  {
+   "key": "WAITING, second worker withdraws, worker without a record",
+   "own": false,
+   "note": true,
+   "paidGas": 595678,
+   "backGas": 74322,
+   "net": 160017,
+   "netLessWithout": -78,
+   "withGas": 755695,
+   "withoutGas": 160095,
+   "leaf": 22,
+   "extra": 595600
+  },
+  {
+   "key": "DISPATCHED, worker cancels, worker without a record",
+   "own": false,
+   "note": true,
+   "paidGas": 597757,
+   "backGas": 72243,
+   "net": 158259,
+   "netLessWithout": -78,
+   "withGas": 756016,
+   "withoutGas": 158337,
+   "leaf": 23,
+   "extra": 597679
+  },
+  {
+   "key": "DISPATCHED timeout, worker without a record",
+   "own": false,
+   "note": true,
+   "paidGas": 593599,
+   "backGas": 76401,
+   "net": 154235,
+   "netLessWithout": -78,
+   "withGas": 747834,
+   "withoutGas": 154313,
+   "leaf": 24,
+   "extra": 593521
+  },
+  {
+   "key": "contested, against the worker, worker without a record",
+   "own": true,
+   "note": true,
+   "paidGas": null,
+   "backGas": 670000,
+   "net": 736769,
+   "netLessWithout": null,
+   "withGas": 736769,
+   "withoutGas": 148448,
+   "leaf": 25,
+   "extra": 588321
+  },
+  {
+   "key": "delivered, worker without a record",
+   "own": false,
+   "note": true,
+   "paidGas": 595687,
+   "backGas": 74313,
+   "net": 154186,
+   "netLessWithout": -78,
+   "withGas": 749873,
+   "withoutGas": 154264,
+   "leaf": 26,
+   "extra": 595609
+  }
+ ]
+}

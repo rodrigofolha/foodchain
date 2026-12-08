@@ -25,14 +25,30 @@ contract Chain {
     // balance and its storage are its own.
     address public immutable orderImplementation;
 
+    // Gas of the dearest insertion of an establishment's note into the payment pool over the tree's life,
+    // with its reimbursement, measured for the network and fixed at deployment (it is in the code of every
+    // order). An order accepted with a payment commitment requires a settlement fee of at least NOTE_GAS x
+    // the gas price of that transaction, and an ending that inserts the note pays its sender for it at most
+    // NOTE_GAS x the gas price of its own. The manager dApp reads it here to size the fee.
+    uint256 public immutable NOTE_GAS;
+
+    // The public grid of order totals, in wei, fixed at deployment (0: no grid). makeOrder accepts only a
+    // total that is a positive multiple of it, as sent and before the gas stipend is taken out, so that
+    // the totals of all establishments take the same few values. The dApps round the item total to it.
+    uint256 public immutable GRID_WEI;
+
     event OrderZone(address indexed orderAddress, string zone);
 
-    constructor(address _reputation, address _storage) {
+    constructor(address _reputation, address _storage, uint256 _noteGas, uint256 _gridWei) {
         require(_reputation != address(0) && _storage != address(0), "Invalid address");
+        // An amount of gas, not of wei: no insertion can use more than a block
+        require(_noteGas <= block.gaslimit, "Invalid NOTE_GAS");
         reputation = _reputation;
         storageContract = _storage;
+        NOTE_GAS = _noteGas;
+        GRID_WEI = _gridWei;
         // Deployed here so that the implementation's immutable `chain` is this contract
-        orderImplementation = address(new Order());
+        orderImplementation = address(new Order(_noteGas));
     }
 
     // EIP-1167 minimal proxy to `_implementation` (the creation code of OpenZeppelin's Clones.clone):
@@ -56,6 +72,14 @@ contract Chain {
         string memory _zone
     ) public payable returns (uint256) {
         require(_reputationContract == reputation, "Unknown reputation contract");
+        // Exactly the price and the fee (the stipend is part of the price): anything more would stay in the
+        // order, since no payout rule pays it out. Checked here before the order is created, and again by
+        // Order.initialize for what it is sent
+        require(msg.value == _total + _deliveryPrice, "The value sent must match the price and the fee");
+        // The stipend is sent to the one-time address; without one it would stay in this contract
+        require(_gasStipend == 0 || _stealthAddress != address(0), "A gas stipend needs a one-time address");
+        // The total as sent, before the stipend is taken out of it
+        require(GRID_WEI == 0 || (_total >= GRID_WEI && _total % GRID_WEI == 0), "The total must be a multiple of the grid");
 
         // If stealth address provided, use it as the restaurant address for the Order.
         // (_restaurant and _total are reused as the effective values instead of two more locals:
@@ -63,9 +87,13 @@ contract Chain {
         if (_stealthAddress != address(0)) {
             _restaurant = _stealthAddress;
         }
+        // An order is a sale between two accounts. One account in both roles would see only the customer's
+        // view of the order (getOrder), without the amount of the establishment's note, and would rate a
+        // worker only as the customer
+        require(_restaurant != msg.sender, "The customer cannot be the establishment of its order");
 
         // Gas stipend is deducted from total (restaurant pays from revenue)
-        if (_gasStipend > 0 && _stealthAddress != address(0)) {
+        if (_gasStipend > 0) {
             require(_gasStipend <= _total, "Gas stipend exceeds total");
             _total = _total - _gasStipend;
             // Send gas stipend to stealth address so it can sign transactions
@@ -90,6 +118,7 @@ contract Chain {
         return lastOrder;
     }
 
+    // The value is the collateral (the delivery fee) exactly and, with a payment commitment, the settlement fee
     function prepareOrder(address orderAddress, uint256 _paymentCommitment, uint256 _minReputation, uint256 _minOrders) public payable returns (bool) {
       return Order(orderAddress).acceptOrder{value: msg.value}(msg.sender, _paymentCommitment, _minReputation, _minOrders);
     }
@@ -130,6 +159,12 @@ contract Chain {
     
     function cancelOrder(address orderAddress) public  {
         Order(orderAddress).cancelOrder(msg.sender);
+    }
+
+    // A payee of an ended order takes what the order kept for it because its account did not take a payout
+    // (Order.creditOf), to its own address or to `to`
+    function claimPayment(address orderAddress, address to) public {
+        Order(orderAddress).claimPayment(msg.sender, to);
     }
     
     function getOrder(address orderAddress) public view returns (uint256, string memory, uint256, string memory, address, uint256, uint256, uint256, address, uint256, uint256){

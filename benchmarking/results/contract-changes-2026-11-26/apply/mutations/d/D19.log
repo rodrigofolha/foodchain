@@ -1,0 +1,87 @@
+  console.error ../../foodchain/customer-frontend/node_modules/jest-environment-jsdom/node_modules/jsdom/lib/jsdom/virtual-console.js:29
+    Error: Not implemented: navigation (except hash changes)
+        at module.exports (/home/rfolha/workspace/foodchain/customer-frontend/node_modules/jest-environment-jsdom/node_modules/jsdom/lib/jsdom/browser/not-implemented.js:9:17)
+        at navigateFetch (/home/rfolha/workspace/foodchain/customer-frontend/node_modules/jest-environment-jsdom/node_modules/jsdom/lib/jsdom/living/window/navigation.js:74:3)
+        at exports.navigate (/home/rfolha/workspace/foodchain/customer-frontend/node_modules/jest-environment-jsdom/node_modules/jsdom/lib/jsdom/living/window/navigation.js:52:3)
+        at LocationImpl.reload (/home/rfolha/workspace/foodchain/customer-frontend/node_modules/jest-environment-jsdom/node_modules/jsdom/lib/jsdom/living/window/Location-impl.js:230:5)
+        at Location.reload (/home/rfolha/workspace/foodchain/customer-frontend/node_modules/jest-environment-jsdom/node_modules/jsdom/lib/jsdom/living/generated/Location.js:122:25)
+        at cancelOrder (/home/rfolha/workspace/foodchain-gas/customer-frontend/src/Components/PastOrder/index.js:267:25) undefined
+
+  console.error ../../foodchain/customer-frontend/node_modules/jest-environment-jsdom/node_modules/jsdom/lib/jsdom/virtual-console.js:29
+    Error: Not implemented: navigation (except hash changes)
+        at module.exports (/home/rfolha/workspace/foodchain/customer-frontend/node_modules/jest-environment-jsdom/node_modules/jsdom/lib/jsdom/browser/not-implemented.js:9:17)
+        at navigateFetch (/home/rfolha/workspace/foodchain/customer-frontend/node_modules/jest-environment-jsdom/node_modules/jsdom/lib/jsdom/living/window/navigation.js:74:3)
+        at exports.navigate (/home/rfolha/workspace/foodchain/customer-frontend/node_modules/jest-environment-jsdom/node_modules/jsdom/lib/jsdom/living/window/navigation.js:52:3)
+        at LocationImpl.reload (/home/rfolha/workspace/foodchain/customer-frontend/node_modules/jest-environment-jsdom/node_modules/jsdom/lib/jsdom/living/window/Location-impl.js:230:5)
+        at Location.reload (/home/rfolha/workspace/foodchain/customer-frontend/node_modules/jest-environment-jsdom/node_modules/jsdom/lib/jsdom/living/generated/Location.js:122:25)
+        at cancelOrder (/home/rfolha/workspace/foodchain-gas/customer-frontend/src/Components/PastOrder/index.js:267:25) undefined
+
+  console.error ../../foodchain/customer-frontend/node_modules/jest-environment-jsdom/node_modules/jsdom/lib/jsdom/virtual-console.js:29
+    Error: Not implemented: navigation (except hash changes)
+        at module.exports (/home/rfolha/workspace/foodchain/customer-frontend/node_modules/jest-environment-jsdom/node_modules/jsdom/lib/jsdom/browser/not-implemented.js:9:17)
+        at navigateFetch (/home/rfolha/workspace/foodchain/customer-frontend/node_modules/jest-environment-jsdom/node_modules/jsdom/lib/jsdom/living/window/navigation.js:74:3)
+        at exports.navigate (/home/rfolha/workspace/foodchain/customer-frontend/node_modules/jest-environment-jsdom/node_modules/jsdom/lib/jsdom/living/window/navigation.js:52:3)
+        at LocationImpl.reload (/home/rfolha/workspace/foodchain/customer-frontend/node_modules/jest-environment-jsdom/node_modules/jsdom/lib/jsdom/living/window/Location-impl.js:230:5)
+        at Location.reload (/home/rfolha/workspace/foodchain/customer-frontend/node_modules/jest-environment-jsdom/node_modules/jsdom/lib/jsdom/living/generated/Location.js:122:25)
+        at addAddress (/home/rfolha/workspace/foodchain-gas/customer-frontend/src/Components/PastOrder/index.js:396:23) undefined
+
+FAIL src/Components/PastOrder/PastOrder.test.js (6.422s)
+  PastOrder: rating
+    ✓ rates the worker who delivered with one call to Chain.rateOrder(order, worker, score) (55ms)
+    ✓ prints a message, not the error object, when the rating fails (13ms)
+    ✓ sends nothing when the chain says the worker was already rated (15ms)
+    ✓ shows both workers of a canceled order: only the one who left after pickup can be rated (12ms)
+    ✓ reads no rating for an order nobody accepted yet (5ms)
+  PastOrder: a reopened order
+    ✓ says that the worker left and that the order is offered again (4ms)
+    ✓ asks for the address again when a second worker committed and nothing was sent to them (8ms)
+    ✓ says so when the address was already sent to the second worker (4ms)
+  PastOrder: "Send my address"
+    ✓ says what is missing instead of doing nothing (14ms)
+    ✓ says when the worker can open the address, for an order this browser can seal (5ms)
+    ✓ does not say it for an order without a pickup secret here, or after pickup (8ms)
+  PastOrder: cancelling
+    ✓ says near the button that the cancellation costs more gas, once the establishment accepted (12ms)
+    ✓ on a Chain with the settlement fee, says that the order pays the customer back the gas of the note (15ms)
+    ✓ on a Chain whose NOTE_GAS is 0 (no settlement fee), or when it cannot be read, says that the cancellation costs more gas (10ms)
+    ✓ sends the cancellation with the estimate and its margin, never a fixed limit (14ms)
+    ✓ sends the cancellation with the dApps' fee rule: maxFeePerGas 2 x the base fee + the tip, the estimate made with the same fees (added 2026-11-26) (6ms)
+    ✓ takes the spinner away and says why when the request is rejected in the wallet (7ms)
+    ✓ sends nothing and shows the contract's reason when the estimate says the call would fail (7ms)
+  PastOrder: "More details"
+    ✓ shows and prints a fixed text for an error that is not of the wallet or of a contract (4ms)
+    ✓ names a wallet refusal (3ms)
+  PastOrder: sending the address
+    ✓ seals the details with the pickup secret kept for this deployment and sends them with the estimated gas (82ms)
+    ✓ does not use a pickup secret kept under the old name or for another deployment (22ms)
+    ✓ takes the spinner away and says why when the transaction is rejected (46ms)
+  PastOrder: a payout the account did not take
+    ✓ is shown in an ended order, and claimed to the account through Chain (42ms)
+    ✕ is claimed to another address the customer names, and not sent when the text is not an address (added 2026-11-26) (4593ms)
+    ✓ is not shown when the order keeps nothing, or before the order ended (56ms)
+
+  ● PastOrder: a payout the account did not take › is claimed to another address the customer names, and not sent when the text is not an address (added 2026-11-26)
+
+    expect(received).toContainEqual(expected) // deep equality
+
+    Expected value: ["claimPayment", "0x00000000000000000000000000000000000000A1", "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC", "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"]
+    Received array: [["contract", "creditOf", "0x00000000000000000000000000000000000000A1"], ["creditOf", "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"], ["contract", "claimPayment", "0x21F713C3388f4b3A395c1cAB2d8ffa2D5011DEC2"], ["claimPayment", "0x00000000000000000000000000000000000000A1", "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"]]
+
+      586 |     fireEvent.change(getByLabelText('Address to claim to'), { target: { value: OTHER } });
+      587 |     fireEvent.click(await findByText('Claim my payment'));
+    > 588 |     await wait(() => expect(trace).toContainEqual(['claimPayment', ORDER, OTHER, CUSTOMER]));
+          |                                    ^
+      589 |   });
+      590 | 
+      591 |   it('is not shown when the order keeps nothing, or before the order ended', async () => {
+
+      at src/Components/PastOrder/PastOrder.test.js:588:36
+      at runExpectation (../../foodchain/customer-frontend/node_modules/wait-for-expect/lib/index.js:46:25)
+      at listOnTimeout (node:internal/timers:581:17)
+      at processTimers (node:internal/timers:519:7)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 25 passed, 26 total
+Snapshots:   0 total
+Time:        6.649s
+Ran all test suites matching /src\/Components\/PastOrder/i.

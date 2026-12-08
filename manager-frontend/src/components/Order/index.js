@@ -9,7 +9,10 @@ import { CircularProgress } from '@material-ui/core';
 import ItemLine from '../ItemOrder'
 import QrScanner from '../QrScanner';
 import PickupKeyQR from '../PickupKeyQR';
-import { decrypt } from '../../utils/crypto';
+import { decrypt, isEncrypted } from '../../utils/crypto';
+import { itemsForDisplay } from '../../utils/sealedText';
+import { checkOrderTotal, sentTotalOf, recordShift, listedItemCents } from '../../utils/orderTotal';
+import { WORKER_MINIMUM_PRESETS, presetByKey } from '../../utils/workerMinimums';
 import { parseContractError } from '../../utils/contractErrors';
 import { sendRecorded } from '../../utils/signedSend';
 import { isHandoverSignature } from '../../utils/handoverSignature';
@@ -19,7 +22,9 @@ import {
   hasPendingCashouts, countSetAsideCashouts, reconcilePendingCashouts, addPendingWithdrawal,
   settlePendingWithdrawal, dropPendingWithdrawal,
 } from '../../utils/cashout';
-import { fundingPlan, withdrawnTo, recordedFunding } from '../../utils/orderFunding';
+import { fundingPlan, withdrawnTo, recordedFunding, settlementFee, noteGasOf, walletFees, walletSettlementFee } from '../../utils/orderFunding';
+import { ethersFeeInputs, suggestedPriorityFee } from '../../utils/txFees';
+import { creditFor, claimCall, creditNotice, CLAIM_PAYMENT_ABI } from '../../utils/orderCredit';
 import { sendFromWallet, sendOneTime, oneTimeOverrides, isShortOfGasError, sendErrorText, formatEth } from '../../utils/oneTimeSend';
 import { quoteGasReturn, sendGasReturn } from '../../utils/gasReturn';
 import { waitingTimedOut, waitingTimeoutAt, TIMEOUT_REFUND_TEXT, COLLATERAL_RETURN_TEXT } from '../../utils/waitingTimeout';
@@ -39,16 +44,29 @@ import {
 var priceUtils = require('../../utils/priceUtils');
 
 const ORDER_CHANGED_TEXT = 'This order changed on the chain since this page was loaded.';
+
+// The item total the card shows: the lines at this establishment's own prices, or the prices of an
+// older order as it carries them
+function itemsTotalText(opened, items, menu) {
+  if (opened && opened.lines) {
+    const listed = listedItemCents(items, menu ? menu.items : []);
+    return listed.cents !== undefined ? (listed.cents / 100).toFixed(2) + ' (your prices)' : 'not on your menu';
+  }
+  return items.reduce((sum, item) => sum + item.quantity * item.price, 0);
+}
 // The steps of an order that has not ended
 const OPEN_STEPS = ['ORDERED', 'PREPARATION', 'WAITING', 'DISPATCHED'];
 
 export default function OrderCard( props ) {
-  const {web3, logWeb3, chain, orderBlock, total} = props;
+  // menu: { restaurantId, items } of this establishment, from the API (the Orders page reads it)
+  const {web3, logWeb3, chain, orderBlock, total, menu} = props;
   const [loading, setLoading] = useState(false);
   const [workerSignature, setWorkerSignature] = useState('');
   const [deliveryEvaluation, setEvaluation] = useState(null);
   const [readMore, setReadMore] = useState(false);
   const [items, setItems] = useState([]);
+  // What openOrder decrypted, for the check of the total before the order is accepted
+  const [openedOrder, setOpenedOrder] = useState(null);
   const [pickupSecret, setPickupSecret] = useState(null);
   // Result of checking the worker's pickup confirmation in the browser:
   // state is 'checking', 'valid', 'invalid' or 'unreadable' (the chain did not answer)
@@ -63,8 +81,10 @@ export default function OrderCard( props ) {
   // Seconds now, refreshed while the order has a worker (for the timeout)
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
   const mounted = useRef(true);
-  const [minReputation, setMinReputation] = useState(0);
-  const [minOrders, setMinOrders] = useState(0);
+  // The worker minimums: one of the presets common to every establishment (workerMinimums.js)
+  const [minimumsKey, setMinimumsKey] = useState(WORKER_MINIMUM_PRESETS[0].key);
+  const minReputation = presetByKey(minimumsKey).minReputation;
+  const minOrders = presetByKey(minimumsKey).minOrders;
   const [workerReputation, setWorkerReputation] = useState(null);
 
   // Helper: execute a Chain contract method from stealth wallet if available
@@ -77,7 +97,10 @@ export default function OrderCard( props ) {
       var ethers = ethersModule.ethers;
       var rpcProvider = new ethers.providers.JsonRpcProvider(SEPOLIA_RPC_URL);
       var stealthWallet = new ethers.Wallet(stealthKey, rpcProvider);
-      var chainContract = new ethers.Contract(CHAIN_ADDRESS, chain.options.jsonInterface, stealthWallet);
+      // (claimPayment is added to an older ABI of config.js: orderCredit.js)
+      var abi = chain.options.jsonInterface;
+      if (!abi.some(function (f) { return f.name === methodName; })) abi = abi.concat(CLAIM_PAYMENT_ABI.filter(function (f) { return f.name === methodName; }));
+      var chainContract = new ethers.Contract(CHAIN_ADDRESS, abi, stealthWallet);
       // The gas limit is the node's estimate with a margin, and the address must hold
       // limit x price before anything is sent (oneTimeSend.js). No fixed limit.
       return await sendOneTime(chainContract, methodName, args, options);
@@ -85,7 +108,9 @@ export default function OrderCard( props ) {
       var accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
       var sendOpts = { from: accounts[0] };
       if (options && options.value) sendOpts.value = options.value;
-      return await sendFromWallet(chain.methods[methodName].apply(null, args), sendOpts);
+      var call = chain.methods[methodName] ? chain.methods[methodName].apply(null, args)
+        : methodName === 'claimPayment' ? claimCall(web3, CHAIN_ADDRESS, args[0], args[1]) : null;
+      return await sendFromWallet(call, sendOpts);
     }
   };
   // Commitments of the order so far (one address per commitment), or null when not read
@@ -153,6 +178,45 @@ export default function OrderCard( props ) {
   // stipend alone, which is not the establishment's to take.
   const ended = !!step && OPEN_STEPS.indexOf(step) < 0;
   const unratedWorkers = ratingLines.filter(line => line.canRate).length;
+
+  // What the ended order keeps for the establishment's address (its one-time address, or the main
+  // wallet without one), if that account did not take a payout (orderCredit.js). The dApp's one-time
+  // addresses are ordinary accounts, which take every payout; a main wallet with contract code may not.
+  const [credit, setCredit] = useState({ amount: 0n, order: null, payee: null });
+  useEffect(() => {
+    if (!ended || !chain) return undefined;
+    let stale = false;
+    (async () => {
+      try {
+        const pool = await poolFromOneTime();
+        var payee = pool ? pool.wallet.address : null;
+        if (!payee && window.ethereum) {
+          const accounts = await window.ethereum.request({ method: 'eth_accounts' });
+          payee = accounts && accounts[0];
+        }
+        if (!payee) return;
+        const orderAddress = await chain.methods.findAddress(orderBlock[0]).call();
+        const amount = await creditFor(logWeb3 || web3, orderAddress, payee);
+        if (!stale && mounted.current) setCredit({ amount: amount, order: orderAddress, payee: payee });
+      } catch (err) {
+        console.log('Kept payment read error:', (err && err.message) || err);
+      }
+    })();
+    return () => { stale = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ended, chain, orderBlock[0]]);
+
+  const claimCredit = async function () {
+    try {
+      // to the address it was kept for: the one-time address claims to itself, so the order is
+      // not linked to the main wallet (its unused gas money then goes back to the pool as before)
+      await sendFromStealth('claimPayment', [credit.order, credit.payee]);
+      if (mounted.current) setCredit({ amount: 0n, order: credit.order, payee: credit.payee });
+    } catch (err) {
+      console.error('Claiming the payment failed:', parseContractError(err));
+      alert(sendErrorText(err));
+    }
+  };
   useEffect(() => {
     if (!ended || !ratingsRead || !REPUTATION_ADDRESS) return undefined;
     let stale = false;
@@ -377,17 +441,17 @@ export default function OrderCard( props ) {
     }
   }
   if (step === 'ORDERED'){
+    // The minimums are public with the order, so only the presets common to every establishment
+    // are offered: a value of its own would tell which establishment accepted the order
     rep_inputs = (
       <div className="rep-inputs">
         <div className="rep-input-row">
-          <label>Min rating (0–5):</label>
-          <input type="number" min="0" max="5" step="0.5"
-            onChange={e => setMinReputation(Math.round(parseFloat(e.target.value || 0) * 10))} />
-        </div>
-        <div className="rep-input-row">
-          <label>Min orders:</label>
-          <input type="number" min="0"
-            onChange={e => setMinOrders(parseInt(e.target.value || 0))} />
+          <label htmlFor={'minimums-' + orderBlock[0]}>Workers who can take it:</label>
+          <select id={'minimums-' + orderBlock[0]} value={minimumsKey} onChange={e => setMinimumsKey(e.target.value)}>
+            {WORKER_MINIMUM_PRESETS.map(preset => (
+              <option key={preset.key} value={preset.key}>{preset.label}</option>
+            ))}
+          </select>
         </div>
       </div>
     );
@@ -473,20 +537,29 @@ export default function OrderCard( props ) {
   }
 
 
+  // Decrypts the order (one request to the wallet) and keeps what it holds. Returns it:
+  // { items, pickupSecret, restaurantId, lines } (pickupSeal.js parseEstablishmentOrder)
+  const openOrder = async function () {
+    const accounts = await window.ethereum.request({method:'eth_requestAccounts'});
+    let unecryptedItems;
+    if (isEncrypted(orderBlock[1])) {
+      unecryptedItems = await decrypt(accounts[0], orderBlock[1]);
+    } else {
+      unecryptedItems = orderBlock[1];
+    }
+    // The fixed-width text (its item lines and the pickup secret), { items, k }, or the item
+    // array of an older order
+    const order = parseEstablishmentOrder(unecryptedItems);
+    setItems(order.items);
+    setOpenedOrder(order);
+    setPickupSecret(order.pickupSecret);
+    setReadMore(true);
+    return order;
+  };
+
   const decryptDetails = async function () {
     try {
-      const accounts = await window.ethereum.request({method:'eth_requestAccounts'});
-      let unecryptedItems;
-      if (orderBlock[1] && orderBlock[1].startsWith('0x')) {
-        unecryptedItems = await decrypt(accounts[0], orderBlock[1]);
-      } else {
-        unecryptedItems = orderBlock[1];
-      }
-      // { items, k } with the pickup secret, or the item array of an older order
-      const order = parseEstablishmentOrder(unecryptedItems);
-      setItems(order.items);
-      setPickupSecret(order.pickupSecret);
-      setReadMore(true);
+      await openOrder();
     } catch (err) {
       // the error itself is not logged: a format error can quote the order
       const message = decryptErrorMessage(err);
@@ -651,6 +724,26 @@ export default function OrderCard( props ) {
           return;
         }
 
+        // The total sent must be within half a grid step of the items at this establishment's own
+        // prices (orderTotal.js). Checked before anything is withdrawn or sent.
+        let opened = openedOrder;
+        if (!opened) {
+          try {
+            opened = await openOrder();
+          } catch (openErr) {
+            alert(decryptErrorMessage(openErr) + ' The order was not accepted.');
+            setLoading(false);
+            return;
+          }
+        }
+        const totalCheck = checkOrderTotal(opened, menu,
+          await sentTotalOf(logWeb3 || web3, CHAIN_ADDRESS, orderAddress, DEPLOY_BLOCK || 0));
+        if (!totalCheck.ok) {
+          alert(totalCheck.message);
+          setLoading(false);
+          return;
+        }
+
         // Payment commitment of the note the order pays to (the payment plus the collateral,
         // or the returned collateral alone). The secrets made by an earlier attempt to accept
         // this same order (same contract, same time placed) are used again; new ones are
@@ -672,12 +765,18 @@ export default function OrderCard( props ) {
         var restaurantField = orderBlock[11] || orderBlock[4];
         var stealthPrivKey = getStealthKey(restaurantField);
         var deliveryFee = orderBlock[2]; // already in wei (scaled)
+        // With the payment commitment, prepareOrder also sends the settlement fee: NOTE_GAS of Chain x
+        // the gas price that prepareOrder pays (x the room from the one-time address; orderFunding.js),
+        // 0 on a Chain without the fee
+        var noteGas = await noteGasOf(chain);
 
         if (stealthPrivKey) {
           var ethersModule = await import('ethers');
           var ethers = ethersModule.ethers;
           var rpcProvider = new ethers.providers.JsonRpcProvider(SEPOLIA_RPC_URL);
           var gasPrice = await rpcProvider.getGasPrice();
+          // the latest base fee and the node's suggested priority fee, for the rule of the settlement fee
+          var feeInputs = await ethersFeeInputs(rpcProvider);
 
           var reputationContract = new web3.eth.Contract(REPUTATION_ABI, REPUTATION_ADDRESS);
           var stealthWallet = new ethers.Wallet(stealthPrivKey, rpcProvider);
@@ -691,9 +790,9 @@ export default function OrderCard( props ) {
           // An earlier attempt to accept this order may have funded its one-time address
           // without sending prepareOrder (the page was closed, or prepareOrder failed). The
           // chain says what the pool already paid to the address; its balance does not count
-          // (it also holds the customer's stipend). The first funding is the delivery fee plus
-          // the gas budget; after it only what a risen gas price makes missing is withdrawn
-          // (orderFunding.js).
+          // (it also holds the customer's stipend). The first funding is the delivery fee, the
+          // settlement fee and the gas budget; after it only what a risen gas price makes missing
+          // is withdrawn (orderFunding.js).
           var withdrawn;
           try {
             withdrawn = await withdrawnTo(logWeb3, REPUTATION_ADDRESS, stealthWallet.address, DEPLOY_BLOCK || 0);
@@ -702,7 +801,7 @@ export default function OrderCard( props ) {
             setLoading(false);
             return;
           }
-          var totalNeeded = fundingPlan(withdrawn, deliveryFee, gasPrice.toString()).withdraw;
+          var totalNeeded = fundingPlan(withdrawn, deliveryFee, gasPrice.toString(), settlementFee(noteGas, gasPrice.toString(), feeInputs.baseFee, feeInputs.tip)).withdraw;
 
           if (totalNeeded > 0n) {
             // While a withdrawal is still waiting, nothing is sent: a second one would spend the same notes.
@@ -842,15 +941,32 @@ export default function OrderCard( props ) {
             settlePendingWithdrawal(fundingWithdrawal, findNoteLeafIndex(withdrawReceipt, fundingWithdrawal.changeLeaf), withdrawReceipt.transactionHash);
           }
 
-          // Now call prepareOrder from the stealth wallet (estimated gas limit, balance checked)
+          // Now call prepareOrder from the stealth wallet (estimated gas limit, balance checked), with
+          // the collateral and the settlement fee, sized for the gas price of now, which the
+          // transaction then pays (a legacy gas price: the order checks the fee against it)
           var chainContract = new ethers.Contract(CHAIN_ADDRESS, chain.options.jsonInterface, stealthWallet);
-          await sendOneTime(chainContract, 'prepareOrder',
-            [orderAddress, paymentCommitment, minReputation, minOrders], { value: String(deliveryFee) });
+          var acceptOptions = { value: String(deliveryFee) };
+          if (noteGas > 0n) {
+            var acceptPrice = (await rpcProvider.getGasPrice()).toString();
+            var acceptInputs = await ethersFeeInputs(rpcProvider);
+            acceptOptions = { value: (BigInt(String(deliveryFee)) + settlementFee(noteGas, acceptPrice, acceptInputs.baseFee, acceptInputs.tip)).toString(), gasPrice: acceptPrice };
+          }
+          await sendOneTime(chainContract, 'prepareOrder', [orderAddress, paymentCommitment, minReputation, minOrders], acceptOptions);
         } else {
-          // Fallback: no stealth key, use main wallet (legacy non-stealth orders)
-          await sendFromWallet(chain.methods.prepareOrder(orderAddress, paymentCommitment, minReputation, minOrders),
-            { from: accounts[0], value: deliveryFee });
+          // Fallback: no stealth key, use main wallet (legacy non-stealth orders). With the settlement
+          // fee, the fee settings of the dApps' rule are given (utils/txFees.js), and the fee is sized by
+          // the same rule for the highest gas price they allow.
+          var walletOptions = { from: accounts[0], value: deliveryFee };
+          if (noteGas > 0n) {
+            var latest = await web3.eth.getBlock('latest');
+            var fees = walletFees(latest, latest && latest.baseFeePerGas != null ? 0 : await web3.eth.getGasPrice(), await suggestedPriorityFee(web3));
+            walletOptions = Object.assign(walletOptions, fees.overrides,
+              { value: (BigInt(String(deliveryFee)) + walletSettlementFee(noteGas, fees)).toString() });
+          }
+          await sendFromWallet(chain.methods.prepareOrder(orderAddress, paymentCommitment, minReputation, minOrders), walletOptions);
         }
+        // The difference between the total sent and this establishment's prices, for its running net shift
+        recordShift(order_id, orderAddress, totalCheck.shiftCents);
       } catch(err) {
         console.error('Accept failed:', parseContractError(err));
         alert(sendErrorText(err));
@@ -926,6 +1042,13 @@ export default function OrderCard( props ) {
     gas_return = <div className="gas-return"><p className="action-hint">{gasReturn.message}</p></div>;
   }
 
+  const credit_claim = ended && credit.amount > 0n ? (
+    <div className="gas-return">
+      <p className="action-hint">{creditNotice(formatEth(credit.amount))}</p>
+      <Button onClick={() => claimCredit()}>Claim the payment</Button>
+    </div>
+  ) : null;
+
   const hasRepRequirements = parseInt(orderBlock[9]) > 0 || parseInt(orderBlock[10]) > 0;
 
   return (
@@ -963,14 +1086,14 @@ export default function OrderCard( props ) {
 
       <div className="customer-info">
         <p><span>Delivery fee:</span> U${priceUtils.weiToDollars(orderBlock[2])}</p>
-        {readMore && <p><span>Items total:</span> U${items.reduce((sum, item) => sum + item.quantity * item.price, 0)}</p>}
+        {readMore && <p><span>Items total:</span> U${itemsTotalText(openedOrder, items, menu)}</p>}
         <p><span>Placed:</span> <Moment unix>{orderBlock[6]}</Moment></p>
         <p><span>Updated:</span> <Moment unix>{orderBlock[7]}</Moment></p>
       </div>
 
       { readMore ? (
         <div className="order-info">
-          {items.map((item, index) => (
+          {itemsForDisplay(items, menu ? menu.items : []).map((item, index) => (
             <ItemLine key={index} quantity={item.quantity} itemName={item.name} />
           ))}
         </div>
@@ -986,6 +1109,7 @@ export default function OrderCard( props ) {
 
       {worker_ratings}
 
+      {credit_claim}
       {gas_return}
 
       {loading ? <CircularProgress style={{margin:'10px auto', display:'block'}} /> :

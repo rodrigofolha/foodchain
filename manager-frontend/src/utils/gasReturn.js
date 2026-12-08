@@ -2,10 +2,13 @@
 // Return of the unused gas money of an ended order to the payment pool.
 //
 // After an order has ended, what is left at its one-time address (about half of the stipend
-// and the top-up) can be used by nothing else: sending it to the establishment's wallet would
+// and the top-up, and on a Chain with the settlement fee what the ending gave back of it there)
+// can be used by nothing else: sending it to the establishment's wallet would
 // link the order to the establishment. The address deposits it into the pool instead, under a
 // new commitment whose secrets are kept as for any note of the establishment. The deposit is
-// an ordinary pool deposit: the note is not counted as received from an order.
+// an ordinary pool deposit: the note is not counted as received from an order. Its amount is
+// recorded as returned (orderFunding.js recordReturn), so that the cash-out counts it against
+// what the fundings took from the pool.
 //
 // The amount is the balance, less a reserve for the ratings still to be given from the address,
 // less the gas limit times the gas price of the deposit (the address must hold that; what the
@@ -14,6 +17,7 @@
 import { sendRecorded } from './signedSend';
 import { withGasMargin } from './oneTimeSend';
 import { readDeployment, writeDeployment } from './deploymentStorage';
+import { recordReturn } from './orderFunding';
 import {
   generateNoteSecrets, computePaymentCommitment, computePaymentLeaf, storePaymentNote,
   getPaymentNotes, findNoteLeafIndex,
@@ -102,6 +106,7 @@ function settleReturn(record, leafIndex) {
       commitment: record.commitment,
     });
   }
+  recordReturn(record.commitment, record.amount);
   dropReturn(record.leaf);
   return !known;
 }

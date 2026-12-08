@@ -15,6 +15,11 @@
  * transaction with its hash, block, gas used and effective gas price), so that
  * scripts/verify_deployment.js can check it. Optional fee settings for every transaction:
  * MAX_FEE_GWEI, PRIORITY_FEE_GWEI (see scripts/deploy_common.js). No gas limit is ever set.
+ * NOTE_GAS=<gas> sets Chain's NOTE_GAS, which sets the least settlement fee of an order
+ * (scripts/settlement_fee.js); measure it on the network first. It is required on any network but
+ * hardhat and localhost: the default was measured on the in-process network.
+ * GRID_WEI=<wei> sets Chain's GRID_WEI, the public grid of order totals (scripts/order_grid.js; 0 for
+ * no grid). It is required on any network but hardhat and localhost, and must match the dApps' GRID_USD.
  *
  * Usage:
  *   npx hardhat run scripts/deploy_l2.js --network arbitrumSepolia
@@ -22,13 +27,19 @@
  */
 
 const hre = require("hardhat");
-const { poseidonContract } = require("circomlibjs");
 const fs = require("fs");
 const path = require("path");
 const { startRecord } = require("./deploy_common");
+const { HASHER, hasherFactory, checkHasher } = require("./hasher");
+const { noteGasFromEnv } = require("./settlement_fee");
+const { gridWeiFromEnv } = require("./order_grid");
 
 async function main() {
   const network = hre.network.name;
+  // Before anything is sent: on a public network NOTE_GAS must be the one measured there
+  const noteGas = noteGasFromEnv(network);
+  // and the grid of order totals must be given
+  const gridWei = gridWeiFromEnv(network);
   const [deployer] = await hre.ethers.getSigners();
   console.log(`\n── Deploying on ${network} ──`);
   console.log(`  Deployer: ${deployer.address}`);
@@ -38,6 +49,9 @@ async function main() {
   // The record is kept in memory and saved once, at the end, with the fields the benchmark reads
   const rec = await startRecord(hre, "privacy", deployer);
   const deployed = rec.data;
+  deployed.hasher = HASHER;
+  deployed.noteGas = noteGas.toString();
+  deployed.gridWei = gridWei.toString();
   deployed.gasUsed = {};
 
   async function deployAndRecord(name, factory, args = []) {
@@ -48,10 +62,10 @@ async function main() {
     return { contract, receipt };
   }
 
-  // 1. Poseidon (from circomlibjs bytecode, deployed via raw factory)
-  const poseidonABI = poseidonContract.generateABI(2);
-  const poseidonBytecode = poseidonContract.createCode(2);
-  await deployAndRecord("Poseidon", new hre.ethers.ContractFactory(poseidonABI, poseidonBytecode, deployer));
+  // 1. Poseidon (the precompiled PoseidonT3 of scripts/poseidon-t3, deployed via raw factory); its
+  //    code and its hash of (0, 0) are checked, read again a few times on a public network
+  await deployAndRecord("Poseidon", hasherFactory(hre.ethers, deployer));
+  await checkHasher(hre.ethers, deployed.contracts.Poseidon, HASHER, network === "hardhat" ? 1 : 15);
 
   // 2. MergeWithdrawVerifier (ratings are given in the clear: there is no rating verifier)
   await deployAndRecord("MergeWithdrawVerifier", await hre.ethers.getContractFactory("MergeWithdrawVerifier", deployer));
@@ -72,12 +86,12 @@ async function main() {
   const { contract: storage } = await deployAndRecord("Storage", await hre.ethers.getContractFactory("Storage", deployer));
 
   // 6. Chain (linking Util). Its constructor takes the reputation and storage addresses and
-  //    deploys the Order implementation, so the gas of Chain includes that deployment.
+  //    NOTE_GAS and GRID_WEI, and deploys the Order implementation, so the gas of Chain includes that deployment.
   const Chain = await hre.ethers.getContractFactory("Chain", {
     libraries: { "contracts/Order.sol:Util": deployed.contracts.Util },
     signer: deployer,
   });
-  const { contract: chain } = await deployAndRecord("Chain", Chain, [deployed.contracts.GlobalReputation, deployed.contracts.Storage]);
+  const { contract: chain } = await deployAndRecord("Chain", Chain, [deployed.contracts.GlobalReputation, deployed.contracts.Storage, BigInt(deployed.noteGas), BigInt(deployed.gridWei)]);
   deployed.contracts.OrderImplementation = await chain.orderImplementation();
   console.log(`  Order implementation... ${deployed.contracts.OrderImplementation}  (deployed by Chain)`);
 

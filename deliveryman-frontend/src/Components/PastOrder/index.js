@@ -14,17 +14,20 @@ import {
 
 import {useWeb3} from '../../services/getWeb3';
 import { decrypt } from '../../utils/crypto';
+import { readOrderText, readWorkerText, itemsForDisplay } from '../../utils/sealedText';
 import { parseContractError, errorText, detailsErrorText } from '../../utils/contractErrors';
 import { withEstimatedGas } from '../../utils/txGas';
+import { sendWithFees } from '../../utils/txFees';
+import { ENDED_STATUSES, creditFor, claimCall, creditNotice, claimDestination, CLAIM_TO_NOTE, CLAIM_TO_INVALID } from '../../utils/orderCredit';
 import { loadDeployment } from '../../utils/deploymentStorage';
 import api from '../../services/api';
 import QrCode from '../QrCode';
 import QrScanner from '../QrScanner';
 import { isHandoverSignature } from '../../utils/handoverSignature';
-import { isPickupKey, isSealed, parseWorkerPayload } from '../../utils/pickupSeal';
+import { isPickupKey, isSealed, parseWorkerPayload, openPickupKeyFor } from '../../utils/pickupSeal';
 import { storedPickupKey, storePickupKey, openSealedDetails, detailsState } from '../../utils/pickupKeys';
 import { readWorkerInformation, findWorkerCommitment } from '../../utils/orderLogs';
-import { leavingNotice, GIVE_UP_GAS_NOTE, CANCEL_GAS_NOTE } from '../../utils/leaving';
+import { leavingNotice, GIVE_UP_GAS_NOTE, GIVE_UP_FEE_NOTE, CANCEL_GAS_NOTE, CANCEL_FEE_NOTE } from '../../utils/leaving';
 import { STORAGE_ADDRESS, DEPLOY_BLOCK } from '../../services/config';
 var priceUtils = require('../../utils/priceUtils');
 
@@ -47,7 +50,10 @@ export default function Orders({ restaurant: initialRestaurant, orderBlock }) {
   const [scanning, setScanning] = useState(false);
   const [loading, setLoading] = useState(false);
   const [readMore, setReadMore] =  useState(false);
+  // The items: the lines of the sealed text ({ id, quantity, priceCents }), or the items of an
+  // older order; menuItems: the establishment's public menu, for the names of the lines
   const [items, setItems] = useState([]);
+  const [menuItems, setMenuItems] = useState([]);
   const [address, setAddress] = useState(null);
   // { s, sealed } of an order whose address and items wait for the pickup key
   const [sealedInfo, setSealedInfo] = useState(null);
@@ -64,7 +70,72 @@ export default function Orders({ restaurant: initialRestaurant, orderBlock }) {
   const [statusNote, setStatusNote] = useState(null);
   const mounted = useRef(true);
   const [restaurantInfo, setRestaurantInfo] = useState(initialRestaurant || {});
-  const { chain, logWeb3 } = useWeb3();
+  const { web3, chain, logWeb3 } = useWeb3();
+  // Whether the Chain pays the sender of an ending for the establishment's note: its NOTE_GAS,
+  // read once, is above 0 (a Chain from before the settlement fee has none)
+  const [feeChain, setFeeChain] = useState(false);
+
+  useEffect(() => {
+    let stale = false;
+    async function readNoteGas() {
+      if (!chain || !chain.methods || !chain.methods.NOTE_GAS) return;
+      try {
+        const noteGas = Number(await chain.methods.NOTE_GAS().call());
+        if (!stale) setFeeChain(noteGas > 0);
+      } catch (_) {
+        // not read: the texts without the fee are shown
+      }
+    }
+    readNoteGas();
+    return () => { stale = true; };
+  }, [chain]);
+
+  // What the ended order keeps for this account, if its account did not take a payout (orderCredit.js).
+  // Read with the account the wallet already shows (eth_accounts: no popup).
+  const [credit, setCredit] = useState(0n);
+  const [creditOrder, setCreditOrder] = useState(null);
+  // Another address to claim to, if the account does not take ether (empty: the account itself)
+  const [claimTo, setClaimTo] = useState('');
+  const ended = ENDED_STATUSES.indexOf(status) !== -1;
+  useEffect(() => {
+    let stale = false;
+    async function readCredit() {
+      if (!ended || !chain || !window.ethereum) return;
+      try {
+        const accounts = await window.ethereum.request({ method: 'eth_accounts' });
+        if (!accounts || !accounts[0]) return;
+        const orderAddress = await chain.methods.findAddress(orderBlock[0]).call();
+        const amount = await creditFor(logWeb3 || web3, orderAddress, accounts[0]);
+        if (!stale) { setCredit(amount); setCreditOrder(orderAddress); }
+      } catch (_) {
+        // not read: no claim is shown
+      }
+    }
+    readCredit();
+    return () => { stale = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ended, chain, logWeb3, web3]);
+
+  const claimCredit = async function () {
+    setLoading(true);
+    try {
+      const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+      const to = claimDestination(claimTo, accounts[0]);
+      if (!to) {
+        alert(CLAIM_TO_INVALID);
+        setLoading(false);
+        return;
+      }
+      const claim = claimCall(web3, chain.options.address, creditOrder, to);
+      await sendWithFees(web3, chain, claim, { from: accounts[0] }, withEstimatedGas);
+      setLoading(false);
+      setCredit(0n);
+    } catch (err) {
+      console.error('Claiming the payment failed:', errorText(err));
+      alert(parseContractError(err));
+      setLoading(false);
+    }
+  };
 
   // The customer's two ciphertexts for this worker, from the Information logs of Storage.
   // `commitment` is null when the logs do not name this account as a worker of the order.
@@ -100,12 +171,12 @@ export default function Orders({ restaurant: initialRestaurant, orderBlock }) {
   } else if (status === 'WAITING') {
     button_accept = <Button onClick={() => signPickup(orderBlock[0])}>Confirm pickup</Button>;
     button_cancel = <Button warning onClick={() => cancelOrder(orderBlock[0])}>Give up this delivery</Button>;
-    cancel_note = GIVE_UP_GAS_NOTE;
+    cancel_note = feeChain ? GIVE_UP_FEE_NOTE : GIVE_UP_GAS_NOTE;
     button_cancel_time = null;
   } else if (status === 'DISPATCHED') {
     button_accept = <Button onClick={() => deliveryOrder(orderBlock[0])}>Delivery order </Button>;
     button_cancel = <Button warning onClick={() => cancelOrder(orderBlock[0])}>Cancel my order </Button>;
-    cancel_note = CANCEL_GAS_NOTE;
+    cancel_note = feeChain ? CANCEL_FEE_NOTE : CANCEL_GAS_NOTE;
     button_cancel_time = <input type="text" placeholder="Customer's delivery confirmation" value={clientSignature} onChange={ handleChange } />;
     button_scan = <Button type="button" onClick={() => { setScanningKey(false); setScanning(true); }} disabled={scanning}>Scan customer's QR</Button>;
   } else if (status === 'CONCLUDED') {
@@ -256,14 +327,15 @@ export default function Orders({ restaurant: initialRestaurant, orderBlock }) {
             .catch(() => null);
           position = commitment ? commitment.position : null;
         }
-        if (!window.confirm(leavingNotice(step, position, fresh[7] || orderBlock[7], Math.floor(Date.now() / 1000)))) {
+        if (!window.confirm(leavingNotice(step, position, fresh[7] || orderBlock[7], Math.floor(Date.now() / 1000), feeChain))) {
           setLoading(false);
           return;
         }
         // The gas limit is the node's estimate with a margin: a leaving that ends the
         // order also puts the establishment's money back into the payment pool.
         const cancellation = chain.methods.cancelOrder(orderAddress);
-        let result = await cancellation.send(await withEstimatedGas(cancellation, { from: accounts[0] }));
+        // with the dApps' fee rule (utils/txFees.js)
+        let result = await sendWithFees(web3, chain, cancellation, { from: accounts[0] }, withEstimatedGas);
         console.log(result);
         setLoading(false);
         window.location.reload();
@@ -289,7 +361,7 @@ export default function Orders({ restaurant: initialRestaurant, orderBlock }) {
         const accounts = await window.ethereum.request({method:'eth_requestAccounts'});
         let orderAddress = await chain.methods.findAddress(order_id).call({from: accounts[0]});
         const delivery = chain.methods.deliveryOrder(orderAddress, clientSignature);
-        let result = await delivery.send(await withEstimatedGas(delivery, { from: accounts[0] }));
+        let result = await sendWithFees(web3, chain, delivery, { from: accounts[0] }, withEstimatedGas);
         console.log(result);
         setLoading(false);
         window.location.reload();
@@ -330,18 +402,21 @@ export default function Orders({ restaurant: initialRestaurant, orderBlock }) {
           alert('The delivery details of this order are not in a format this app can open.');
           return;
         }
-        if (payload.restaurantId) {
+        if (payload.restaurantId !== null && payload.restaurantId !== undefined) {
           try {
             const listing = await api.get(listingUrl(payload.restaurantId));
             if (listing.data && listing.data.restaurant) {
               setRestaurantInfo(listing.data.restaurant);
             }
+            if (listing.data && Array.isArray(listing.data.items)) setMenuItems(listing.data.items);
           } catch (apiErr) {
             console.warn('Failed to fetch restaurant from API:', apiErr.message);
           }
         }
         const info = { s: payload.s, sealed: orderAddress[1] };
         setSealedInfo(info);
+        // Sent by a customer without the pickup secret: the public pickup key opens them now
+        if (openWithPickupKey(info, openPickupKeyFor(orderBlock[0], accounts[0]), false)) return;
         // After a reload, the key that opened this order before opens it again.
         const knownKey = storedPickupKey(orderBlock[0]);
         if (isPickupKey(scannedKey)) {
@@ -354,29 +429,40 @@ export default function Orders({ restaurant: initialRestaurant, orderBlock }) {
       setUnsealed(true);
 
       const unecryptedItems = await decrypt(accounts[0], orderAddress[1]);
-      const json_items = JSON.parse(unecryptedItems);
+      // The fixed-width text of the items (padding stripped), or the JSON of an older order
+      const fixedItems = readOrderText(unecryptedItems);
+      const json_items = fixedItems ? fixedItems.lines : JSON.parse(unecryptedItems);
       const unecryptedAddress = await decrypt(accounts[0], orderAddress[0]);
-      // Parse two-phase payload: may be JSON with restaurant info or plain string (legacy)
+      // The establishment and the address: the fixed-width text, JSON with restaurant info, or a
+      // plain string (legacy)
       var deliveryAddr = unecryptedAddress;
-      try {
-        var parsed = JSON.parse(unecryptedAddress);
-        if (parsed.deliveryAddress) {
-          deliveryAddr = parsed.deliveryAddress;
-
-          // If restaurantId is available, fetch full data from API (includes banner, etc.)
-          if (parsed.restaurantId) {
-            try {
-              var res = await api.get(listingUrl(parsed.restaurantId));
-              if (res.data && res.data.restaurant) {
-                setRestaurantInfo(res.data.restaurant);
-              }
-            } catch(apiErr) {
-              console.warn('Failed to fetch restaurant from API:', apiErr.message);
-            }
+      var listedId = null;
+      var fixedAddress = readWorkerText(unecryptedAddress);
+      if (fixedAddress && typeof fixedAddress.deliveryAddress === 'string') {
+        deliveryAddr = fixedAddress.deliveryAddress;
+        listedId = fixedAddress.restaurantId;
+      } else {
+        try {
+          var parsed = JSON.parse(unecryptedAddress);
+          if (parsed.deliveryAddress) {
+            deliveryAddr = parsed.deliveryAddress;
+            if (parsed.restaurantId) listedId = parsed.restaurantId;
           }
+        } catch (_) {
+          // Legacy plain-text address — use as-is
         }
-      } catch (_) {
-        // Legacy plain-text address — use as-is
+      }
+      // If restaurantId is available, fetch full data from API (includes banner, etc.)
+      if (listedId !== null && listedId !== undefined) {
+        try {
+          var res = await api.get(listingUrl(listedId));
+          if (res.data && res.data.restaurant) {
+            setRestaurantInfo(res.data.restaurant);
+          }
+          if (res.data && Array.isArray(res.data.items)) setMenuItems(res.data.items);
+        } catch(apiErr) {
+          console.warn('Failed to fetch restaurant from API:', apiErr.message);
+        }
       }
       setItems(json_items);
       setAddress(deliveryAddr);
@@ -452,14 +538,20 @@ export default function Orders({ restaurant: initialRestaurant, orderBlock }) {
               <Button type="button" onClick={() => refreshStatus(true)}>The establishment dispatched the order</Button>
             </div> : null}
             {statusNote ? <p>{statusNote}</p> : null}
+            {credit > 0n && creditOrder ? <div>
+              <p>{creditNotice((web3 ? web3.utils.fromWei(credit.toString(), 'ether') : credit.toString() + ' wei') + (web3 ? ' ETH' : ''))}</p>
+              <p>{CLAIM_TO_NOTE}</p>
+              <input type="text" maxLength="42" placeholder="Another address (optional)" aria-label="Address to claim to" value={claimTo} onChange={e => setClaimTo(e.target.value)} />
+              <Button type="button" onClick={claimCredit}>Claim my payment</Button>
+            </div> : null}
             <p><b>Client's name and address:</b>  {address}</p>
             <p><b>Status:</b>  {status} </p>
             <p><b>Delivery fee:</b>  U${priceUtils.weiToDollars(orderBlock[2])}</p>
             { readMore ? 
           <div>
-          <p> {items.length} {(items.length > 1) ? "items" : "item"} for U$ {items.reduce(
+          <p> {items.length} {(items.length > 1) ? "items" : "item"} for U$ {itemsForDisplay(items, menuItems).reduce(
             (sum, item) => sum+item.quantity*item.price, 0)} </p>
-            {items.map((item, index) => (
+            {itemsForDisplay(items, menuItems).map((item, index) => (
                 <div className="items" key={index}>
                   <div className="items-quantity">
                     <div className="quantity">{item.quantity}</div>
